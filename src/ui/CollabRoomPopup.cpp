@@ -125,7 +125,8 @@ void CollabRoomPopup::renderMain(CCMenu* menu) {
     auto const& i = m_info;
     int r = rank();
     std::string title = jsonutil::stringOr(i, "title", "Sala");
-    if (m_title) { m_title->setString(("Sala: " + title).c_str()); m_title->limitLabelWidth(W - 80, .65f, .3f); }
+    if (title.size() > 28) title = title.substr(0, 26) + "..";
+    if (m_title) m_title->setString(("Sala: " + title).c_str());
     bool locked = jsonutil::boolOr(i, "locked", false);
     label(m_content, fmt::format("Codigo: {}   |   {} membros   |   {} objetos   |   entrada {}", jsonutil::stringOr(i, "code"),
         jsonutil::integerOr(i, "members"), jsonutil::integerOr(i, "objects"), locked ? "trancada" : "aberta"),

@@ -13,7 +13,7 @@
 #include <Geode/binding/GameManager.hpp>
 #include <Geode/binding/GJGameLevel.hpp>
 #include <Geode/binding/LocalLevelManager.hpp>
-#include <hjfod.gmd-api/include/GMD.hpp>
+#include "../compat/LocalGmd.hpp"
 #include <Geode/binding/PlayLayer.hpp>
 #include <Geode/binding/SimplePlayer.hpp>
 #include <Geode/ui/Notification.hpp>
@@ -768,7 +768,7 @@ void NatalHub::onPlay(CCObject* sender) {
 void NatalHub::playLevel(matjson::Value const& row) {
     auto level = natal::mainLevelOf(row);
     if (auto local = MainLevelLauncher::cached(level); local) {
-        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.3f, PlayLayer::scene(local.level, false, false)));
+        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.3f, PlayLayer::scene(local.level, false)));
         return;
     }
     status("Baixando a fase...");
@@ -777,7 +777,7 @@ void NatalHub::playLevel(matjson::Value const& row) {
         auto self = weak.lock();
         auto imported = MainLevelLauncher::import(level, response);
         if (!imported) { if (self) self->status(imported.error); return; }
-        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.45f, PlayLayer::scene(imported.level, false, false)));
+        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.45f, PlayLayer::scene(imported.level, false)));
     });
 }
 
@@ -1458,10 +1458,10 @@ void NatalHub::onPublishMine(CCObject*) {
 
 void NatalHub::publishLevel(GJGameLevel* level) {
     if (m_busy || !level) return;
-    auto temp = Mod::get()->getSaveDir() / "natal-level-export.gmd";
+    auto temp = geobr6::stdp(Mod::get()->getSaveDir()) / "natal-level-export.gmd";
     auto exported = gmd::exportLevelAsGmd(level, temp, gmd::GmdFileType::Gmd);
     if (exported.isErr()) { status(fmt::format("Falha ao exportar: {}", exported.unwrapErr())); return; }
-    auto bytes = file::readBinary(temp);
+    auto bytes = file::readBinary(geobr6::aspp(temp));
     std::error_code removeError;
     std::filesystem::remove(temp, removeError);
     if (bytes.isErr() || bytes.unwrap().empty()) { status("Falha ao ler a fase exportada."); return; }

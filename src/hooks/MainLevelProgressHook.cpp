@@ -12,7 +12,7 @@ class $modify(GeoBRMainLevelGameManager,GameManager){
 class $modify(GeoBRPassPlayLayer,PlayLayer){
  struct Fields{std::string attempt,run;bool deathSent=false,completeSent=false,reachSent=false;float elapsed=0;};
  void beginQuestAttempt(){m_fields->attempt=geobr::visual::uuid();m_fields->run=geobr::GeoPassService::get()->currentRun();m_fields->elapsed=0;m_fields->deathSent=false;m_fields->completeSent=false;m_fields->reachSent=false;}
- bool init(GJGameLevel* level,bool replay,bool empty){if(!PlayLayer::init(level,replay,empty))return false;beginQuestAttempt();return true;}
+ bool init(GJGameLevel* level,bool empty){if(!PlayLayer::init(level,empty))return false;beginQuestAttempt();return true;}
  void resetLevel(){PlayLayer::resetLevel();beginQuestAttempt();}
  matjson::Value questEvent(std::string const& kind,int pct){
   if(!m_level||m_isTestMode)return {};int id=m_level->m_levelID.value();if(id<=0)return {};std::string scope;

@@ -45,7 +45,7 @@ void CloudService::authenticate(AuthCallback cb) {
     auto refresh=Mod::get()->getSavedValue<std::string>("cloud-refresh-token");
     WebRequest request;
     request.header("apikey",GeoBRConfig::supabasePublishableKey()).header("Content-Type","application/json")
-        .timeout(std::chrono::seconds{15}).certVerification(true).followRedirects(false);
+        .timeout(asp::Duration::fromSecs(static_cast<long long>(15))).certVerification(true).followRedirects(false);
     request.bodyJSON(refresh.empty()?matjson::Value::object():matjson::makeObject({{"refresh_token",refresh}}));
     authTask.spawn("GeoBR - sessao",request.post(GeoBRConfig::supabaseUrl()+
         (refresh.empty()?"/auth/v1/signup":"/auth/v1/token?grant_type=refresh_token")),[hadRefresh=!refresh.empty()](auto response){
@@ -79,7 +79,7 @@ WebFuture CloudService::request(std::string method,std::string path,std::string 
     request.header("apikey",GeoBRConfig::supabasePublishableKey()).header("Authorization","Bearer "+token)
         .header("Accept","application/json").header("Prefer","return=representation")
         .header("x-geobr-version",ClientVersion).userAgent(std::string("GeoBR-Mod/")+ClientVersion).certVerification(true).followRedirects(false)
-        .timeout(std::chrono::seconds{binary?60:15});
+        .timeout(asp::Duration::fromSecs(static_cast<long long>(binary?60:15)));
     if (method!="GET"&&method!="DELETE") {
         if (binary) request.header("Content-Type","application/octet-stream").body(std::move(bytes));
         else request.header("Content-Type","application/json").bodyJSON(body);

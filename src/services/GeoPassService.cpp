@@ -15,7 +15,7 @@
 #include <algorithm>
 #include <ctime>
 #define MORE_ICONS_EVENTS
-#include <hiimjustin000.more_icons/include/MoreIcons.hpp>
+#include "../compat/MoreIconsOff.hpp"
 using namespace geode::prelude;
 namespace geobr {
 namespace { void persistPassState(){if(auto result=Mod::get()->saveData();result.isErr())log::warn("GeoPass: local state could not be saved");} }
@@ -216,7 +216,7 @@ void GeoPassService::rewardPage(int offset){
             gm->setGameVariable(receipt.c_str(),true);changed=true;
         }
         // Reward and receipt are committed together to GD's own save, so restarting does not repeat grants.
-        if(changed){gm->save();Notification::create("Recompensas do GeoPass recebidas!",NotificationIcon::Success)->show();}
+        if(changed){gm->save(false);Notification::create("Recompensas do GeoPass recebidas!",NotificationIcon::Success)->show();}
         if(rows.size()==100)rewardPage(offset+100);else m_syncing=false;
     });
 }

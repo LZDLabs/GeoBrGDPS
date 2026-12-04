@@ -169,7 +169,7 @@ void GdpsAdminPopup::buildTools() {
     float width = many ? 82.f : 104.f;
     m_search->setVisible(search);
     m_search->setString("");
-    m_search->setWidth(searchWidth);
+    m_search->setContentSize({searchWidth, m_search->getContentSize().height});
     m_search->setPosition({18.f + searchWidth / 2.f, 220});
     m_search->setPlaceholder(m_tab == Comments || m_tab == Board ? "ID do level" : "Nome ou ID");
     float x = (search ? 30.f + searchWidth : 18.f) + width / 2.f;

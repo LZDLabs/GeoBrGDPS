@@ -85,6 +85,11 @@ add_library(${PROJECT_NAME} SHARED
     src/services/UpdateService.cpp
 )
 target_include_directories(${PROJECT_NAME} PRIVATE src)
+if(MSVC)
+    target_compile_options(${PROJECT_NAME} PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/compat/Geode6Compat.hpp")
+else()
+    target_compile_options(${PROJECT_NAME} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/src/compat/Geode6Compat.hpp>")
+endif()
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_23)
 if(NOT DEFINED ENV{GEODE_SDK})
     message(FATAL_ERROR "GEODE_SDK is not set. Point it to the Geode SDK directory.")

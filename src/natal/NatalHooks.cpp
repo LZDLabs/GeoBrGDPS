@@ -425,8 +425,8 @@ class $modify(GeoBRNatalPlay, PlayLayer) {
         CloudRequest live, watchReq;
     };
 
-    bool init(GJGameLevel* level, bool replay, bool empty) {
-        if (!PlayLayer::init(level, replay, empty)) return false;
+    bool init(GJGameLevel* level, bool empty) {
+        if (!PlayLayer::init(level, empty)) return false;
         auto f = m_fields.self();
         f->natal = level ? natal::eventLevelFromLocal(level->m_levelID.value()) : 0;
         auto const& b = natal::battle();

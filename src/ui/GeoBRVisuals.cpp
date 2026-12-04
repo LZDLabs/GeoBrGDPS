@@ -9,7 +9,7 @@
 #include <random>
 #include <string_view>
 #define MORE_ICONS_EVENTS
-#include <hiimjustin000.more_icons/include/MoreIcons.hpp>
+#include "../compat/MoreIconsOff.hpp"
 using namespace geode::prelude;
 namespace geobr::visual {
 void fitPopup(CCNode* layer,CCSize design){auto win=CCDirector::sharedDirector()->getWinSize();float factor=Mod::get()->getSettingValue<int64_t>("ui-density")==0?.78f:.88f;layer->setScale(std::min({1.f,win.width*.90f/design.width,win.height*factor/design.height}));}

@@ -104,7 +104,7 @@ std::string matchKey(std::string const& data) {
 // so a crash leaves the last step on disk. On the next start, an unfinished
 // trace (no END) and the tail of the previous Geode log are sent to the
 // server for diagnosis (tokens removed), then the file is renamed.
-std::filesystem::path tracePath() { return Mod::get()->getSaveDir() / "collab-trace.txt"; }
+std::filesystem::path tracePath() { return geobr6::stdp(Mod::get()->getSaveDir()) / "collab-trace.txt"; }
 std::ofstream s_trace;
 size_t s_traceLines = 0;
 
@@ -159,7 +159,7 @@ std::string redact(std::string text) {
 std::filesystem::path previousGeodeLog() {
     std::error_code ec;
     std::vector<std::filesystem::directory_entry> logs;
-    for (auto const& entry : std::filesystem::directory_iterator(dirs::getGeodeLogDir(), ec))
+    for (auto const& entry : std::filesystem::directory_iterator(geobr6::stdp(dirs::getGeodeLogDir()), ec))
         if (entry.is_regular_file(ec) && entry.path().extension() == ".log") logs.push_back(entry);
     if (logs.size() < 2) return {};
     std::sort(logs.begin(), logs.end(), [](auto const& a, auto const& b) {

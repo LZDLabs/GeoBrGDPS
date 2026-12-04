@@ -302,7 +302,7 @@ void GdpsPopup::onPassword(CCObject*) {
             m_action.post("password", matjson::makeObject({{"password", v[0]}}), [this](gdps::Result r) {
                 if (!r.ok) { status(r.error); return; }
                 if (auto am = GJAccountManager::sharedState()) am->m_GJP2 = jsonutil::stringOr(r.value, "gjp2");
-                GameManager::sharedState()->save();
+                GameManager::sharedState()->save(false);
                 status("Senha trocada.");
             });
         });
@@ -322,7 +322,7 @@ void GdpsPopup::onRename(CCObject*) {
                 auto name = jsonutil::stringOr(r.value, "username");
                 if (auto am = GJAccountManager::sharedState()) am->m_username = name;
                 GameManager::sharedState()->m_playerName = name;
-                GameManager::sharedState()->save();
+                GameManager::sharedState()->save(false);
                 status("Nome trocado para " + name + ".");
                 gdps::refreshMe();
             });
@@ -477,11 +477,11 @@ void MusicLibraryPopup::pickAndSend(std::string name, std::string artist) {
             return;
         }
         if (!result.unwrap()) { m_busy = false; status("Envio cancelado."); return; }
-        sendFile(*result.unwrap(), name, artist);
+        sendFile(geobr6::stdp(*result.unwrap()), name, artist);
     });
 }
 
-std::filesystem::path MusicLibraryPopup::musicFolder() { return Mod::get()->getConfigDir() / "musicas"; }
+std::filesystem::path MusicLibraryPopup::musicFolder() { return geobr6::stdp(Mod::get()->getConfigDir()) / "musicas"; }
 
 // Without the system file picker (some phones / launchers): the newest MP3 in
 // the mod's "musicas" folder (on Android it is inside Android/media, reachable
@@ -501,7 +501,7 @@ void MusicLibraryPopup::fromFolder(std::string name, std::string artist) {
         auto time = entry.last_write_time(e);
         if (newest.empty() || time > newestTime) { newest = entry.path(); newestTime = time; }
     }
-    auto where = utils::string::pathToString(folder);
+    auto where = geobr6::pathStr(folder);
     if (newest.empty()) {
         utils::clipboard::write(where);
         FLAlertLayer::create(nullptr, "Pasta de musicas",
@@ -509,7 +509,7 @@ void MusicLibraryPopup::fromFolder(std::string name, std::string artist) {
         status("Nenhum MP3 na pasta de musicas.");
         return;
     }
-    auto file = utils::string::pathToString(newest.filename());
+    auto file = geobr6::pathStr(newest.filename());
     WeakRef<MusicLibraryPopup> weak = this;
     createQuickPopup("Enviar MP3", fmt::format("Enviar <cy>{}</c> como <cg>{}</c> - {}?", file, name, artist), "Cancelar", "Enviar",
         [weak, newest, name, artist](auto, bool send) {
@@ -525,7 +525,7 @@ void MusicLibraryPopup::sendFile(std::filesystem::path const& path, std::string 
         std::error_code error;
         auto size = std::filesystem::file_size(path, error);
         if (error || size < 1024 || size > 15u * 1024 * 1024) { m_busy = false; status("O MP3 precisa ter entre 1 KB e 15 MB."); return; }
-        auto bytes = file::readBinary(path);
+        auto bytes = file::readBinary(geobr6::aspp(path));
         if (bytes.isErr()) { m_busy = false; status("Falha ao ler o arquivo."); return; }
         auto data = std::move(bytes).unwrap();
         status("Preparando envio...");
@@ -535,7 +535,7 @@ void MusicLibraryPopup::sendFile(std::filesystem::path const& path, std::string 
             auto url = jsonutil::stringOr(r.value, "uploadUrl");
             status(fmt::format("Enviando musica {}...", id));
             WebRequest put;
-            put.header("Content-Type", "audio/mpeg").timeout(std::chrono::seconds{180}).certVerification(true).followRedirects(false);
+            put.header("Content-Type", "audio/mpeg").timeout(asp::Duration::fromSecs(static_cast<long long>(180))).certVerification(true).followRedirects(false);
             put.body(std::move(data));
             m_put.spawn("GeoBR - enviar MP3", put.send("PUT", url), [this, id](WebResponse response) {
                 if (!response.ok()) { m_busy = false; status(fmt::format("Falha no envio (HTTP {}).", response.code())); return; }

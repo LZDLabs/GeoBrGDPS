@@ -63,7 +63,7 @@ class $modify(GeoBRGdpsSave, GManager) {
                 // Never fall back to the official file: without the folder GD fails
                 // to save instead of mixing the two servers.
                 if (error) log::error("GeoBR GDPS: could not create {}: {}", dir.string(), error.message());
-                m_fileName = gd::string(GdpsFolder + name);
+                m_fileName = std::string(GdpsFolder) + name;
                 log::info("GeoBR GDPS: {} -> {}", name, std::string(m_fileName));
             }
         }

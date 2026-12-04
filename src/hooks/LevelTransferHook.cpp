@@ -12,7 +12,7 @@
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
 #include <Geode/ui/Notification.hpp>
-#include <hjfod.gmd-api/include/GMD.hpp>
+#include "../compat/LocalGmd.hpp"
 
 #include <ctime>
 #include <filesystem>
@@ -21,7 +21,7 @@ using namespace geode::prelude;
 
 namespace {
 
-std::filesystem::path transferDir() { return Mod::get()->getSaveDir() / "levar-gdps"; }
+std::filesystem::path transferDir() { return geobr6::stdp(Mod::get()->getSaveDir()) / "levar-gdps"; }
 
 std::string safeName(std::string name) {
     for (auto& c : name) if (!std::isalnum(static_cast<unsigned char>(c))) c = '_';

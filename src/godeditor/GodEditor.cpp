@@ -552,8 +552,8 @@ private:
         for (auto const& [channel, color] : m_colors) {
             raw += fmt::format("1,899,2,0,3,{},7,{},8,{},9,{},10,0,23,{};", 405 + channel % 7 * 30, color.r, color.g, color.b, channel);
         }
-        play->m_level->m_levelString = ZipUtils::compressString(raw, false, 0);
-        LocalLevelManager::sharedState()->save();
+        play->m_level->m_levelString = ZipUtils::compressString(raw, false, 0, 6);
+        LocalLevelManager::sharedState()->save(false);
         Notification::create(fmt::format("Salvo: {} objeto(s), {} cor(es)", m_placed.size(), m_colors.size()), NotificationIcon::Success, 2.f)->show();
         m_placed.clear();
         m_colors.clear();

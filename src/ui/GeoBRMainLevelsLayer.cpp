@@ -168,7 +168,7 @@ void GeoBRMainLevelsLayer::onOpenLevel(CCObject*) {
         return;
     }
 
-    if(auto local=MainLevelLauncher::cached(level);local){CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.3f,PlayLayer::scene(local.level,false,false)));return;}
+    if(auto local=MainLevelLauncher::cached(level);local){CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.3f,PlayLayer::scene(local.level,false)));return;}
     m_launching = true;
     showDownloadOverlay();
     m_downloadRequest.spawn("GeoBR - baixar main level", MainLevelLauncher::download(level), [this, level](auto response) {
@@ -181,7 +181,7 @@ void GeoBRMainLevelsLayer::onOpenLevel(CCObject*) {
             return;
         }
         CCDirector::sharedDirector()->replaceScene(
-            CCTransitionFade::create(.45f, PlayLayer::scene(imported.level, false, false))
+            CCTransitionFade::create(.45f, PlayLayer::scene(imported.level, false))
         );
     });
 }

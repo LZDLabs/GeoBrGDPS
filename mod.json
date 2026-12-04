@@ -1,10 +1,8 @@
 {
-  "geode": "5.9.0",
+  "geode": "6.0.0",
   "gd": {
-    "android": "2.2081",
-    "win": "2.2081",
-    "mac": "2.2081",
-    "ios": "2.2081"
+    "android": "2.2091",
+    "win": "2.2091"
   },
   "id": "geobr.geobrmod",
   "name": "GeoBR Mod",
@@ -12,8 +10,6 @@
   "developer": "GeoBR",
   "description": "GeoBR: GDPS proprio (com o mod GeoBR GDPS), levels, caixas, passe, comunidade, TOP e o gamemode Arrow.",
   "dependencies": {
-    "hjfod.gmd-api": "1.5.0",
-    "hiimjustin000.more_icons": ">=2.1.0",
     "geobr.gdps": ">=1.0.3"
   },
   "resources": {

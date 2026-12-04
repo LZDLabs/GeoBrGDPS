@@ -380,7 +380,7 @@ bool PlayerPickerPopup::init(std::string title, Pick pick) {
     return true;
 }
 
-void PlayerPickerPopup::onSearch(CCObject*) { m_page = 0; m_input->defocus(); fetch(); }
+void PlayerPickerPopup::onSearch(CCObject*) { m_page = 0; m_input->unfocus(); fetch(); }
 void PlayerPickerPopup::onPage(CCObject* s) { if (!m_busy) { m_page = std::max(0, m_page + s->getTag()); fetch(); } }
 
 void PlayerPickerPopup::fetch() {

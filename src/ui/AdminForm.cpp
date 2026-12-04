@@ -8,7 +8,7 @@
 #include "../models/JsonModelUtils.hpp"
 #include <Geode/binding/ButtonSprite.hpp>
 #include <Geode/binding/GameManager.hpp>
-#include <hjfod.gmd-api/include/GMD.hpp>
+#include "../compat/LocalGmd.hpp"
 #include <charconv>
 #include <ctime>
 #include <random>
@@ -104,7 +104,7 @@ void AdminForm::onFile(CCObject*){
     m_picker.spawn("GeoBR - escolher Main Level",file::pick(file::PickMode::OpenFile,{{},{{"GDShare",{"*.gmd","*.gmd2","*.lvl"}}}}),[this](auto result){
         if(result.isErr()){m_busy=false;status(fmt::format("Seletor nao abriu ({}). Use \"Meus levels\" ou \"Da pasta\".",result.unwrapErr()));return;}
         if(!result.unwrap()){m_busy=false;status("Selecao cancelada.");return;}
-        useFile(*result.unwrap());
+        useFile(geobr6::stdp(*result.unwrap()));
     });
 }
 // One of my levels, exported to .gmd by the mod (no file picker needed).
@@ -113,10 +113,10 @@ void AdminForm::onMine(CCObject*){
     WeakRef<AdminForm> weak=this;
     if(auto chooser=LocalLevelChooser::create([weak](GJGameLevel* level){
         auto self=weak.lock();if(!self||!level)return;
-        auto temp=Mod::get()->getSaveDir()/"main-level-export.gmd";
+        auto temp=geobr6::stdp(Mod::get()->getSaveDir())/"main-level-export.gmd";
         auto exported=gmd::exportLevelAsGmd(level,temp,gmd::GmdFileType::Gmd);
         if(exported.isErr()){self->status(fmt::format("Falha ao exportar: {}",exported.unwrapErr()));return;}
-        auto bytes=file::readBinary(temp);std::error_code removeError;std::filesystem::remove(temp,removeError);
+        auto bytes=file::readBinary(geobr6::aspp(temp));std::error_code removeError;std::filesystem::remove(temp,removeError);
         if(bytes.isErr()){self->status("Falha ao ler o level exportado.");return;}
         if(bytes.unwrap().size()>GeoBRConfig::MaxGmdBytes){self->status("O level passa de 12 MB.");return;}
         self->m_busy=true;self->uploadGmd(std::move(bytes).unwrap(),".gmd",std::string(level->m_levelName));
@@ -125,16 +125,16 @@ void AdminForm::onMine(CCObject*){
 // Newest .gmd / .gmd2 / .lvl in the mod's "levels" folder (phones where the picker does not open).
 void AdminForm::onFolder(CCObject*){
     if(m_busy)return;
-    auto folder=Mod::get()->getConfigDir()/"levels";std::error_code error;std::filesystem::create_directories(folder,error);
+    auto folder=geobr6::stdp(Mod::get()->getConfigDir())/"levels";std::error_code error;std::filesystem::create_directories(folder,error);
     std::filesystem::path newest;std::filesystem::file_time_type newestTime{};
     for(auto const& entry:std::filesystem::directory_iterator(folder,error)){
         std::error_code e;if(!entry.is_regular_file(e))continue;auto ext=entry.path().extension().string();
         std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
         if(ext!=".gmd"&&ext!=".gmd2"&&ext!=".lvl")continue;auto time=entry.last_write_time(e);if(newest.empty()||time>newestTime){newest=entry.path();newestTime=time;}
     }
-    auto where=utils::string::pathToString(folder);
+    auto where=geobr6::pathStr(folder);
     if(newest.empty()){utils::clipboard::write(where);FLAlertLayer::create(nullptr,"Pasta de levels",fmt::format("Coloque o .gmd nesta pasta (caminho copiado) e toque em <cg>Da pasta</c> de novo:\n\n<cy>{}</c>",where),"OK",nullptr,400.f)->show();status("Nenhum .gmd na pasta de levels.");return;}
-    m_busy=true;status("Lendo "+utils::string::pathToString(newest.filename())+"...");useFile(newest);
+    m_busy=true;status("Lendo "+geobr6::pathStr(newest.filename())+"...");useFile(newest);
 }
 void AdminForm::useFile(std::filesystem::path const& path){
     {
@@ -142,7 +142,7 @@ void AdminForm::useFile(std::filesystem::path const& path){
         if(error||size==0||size>GeoBRConfig::MaxGmdBytes){m_busy=false;status("O arquivo deve ter dados e no maximo 12 MB.");return;}
         auto imported=gmd::importGmdAsLevel(path);
         if(imported.isErr()||!imported.unwrap()||imported.unwrap()->m_levelString.empty()){m_busy=false;status("Arquivo GDShare invalido ou level vazio.");return;}
-        auto data=file::readBinary(path);if(data.isErr()){m_busy=false;status("Falha ao ler o arquivo.");return;}
+        auto data=file::readBinary(geobr6::aspp(path));if(data.isErr()){m_busy=false;status("Falha ao ler o arquivo.");return;}
         auto extension=path.extension().string();if(extension!=".gmd"&&extension!=".gmd2"&&extension!=".lvl"){m_busy=false;status("Use .gmd, .gmd2 ou .lvl.");return;}
         uploadGmd(std::move(data).unwrap(),extension,std::string(imported.unwrap()->m_levelName));
     }
@@ -152,19 +152,19 @@ void AdminForm::onImageFile(CCObject*){
     m_picker.spawn("GeoBR - escolher imagem",file::pick(file::PickMode::OpenFile,{{},{{"Imagem",{"*.png","*.jpg","*.jpeg"}}}}),[this](auto result){
         if(result.isErr()){m_busy=false;status(fmt::format("Seletor nao abriu ({}). Use \"Imagem: da pasta\".",result.unwrapErr()));return;}
         if(!result.unwrap()){m_busy=false;status("Selecao cancelada.");return;}
-        useImage(*result.unwrap());
+        useImage(geobr6::stdp(*result.unwrap()));
     });
 }
 void AdminForm::onImageFolder(CCObject*){
     if(m_busy)return;
-    auto folder=Mod::get()->getConfigDir()/"imagens";std::error_code error;std::filesystem::create_directories(folder,error);
+    auto folder=geobr6::stdp(Mod::get()->getConfigDir())/"imagens";std::error_code error;std::filesystem::create_directories(folder,error);
     std::filesystem::path newest;std::filesystem::file_time_type newestTime{};
     for(auto const& entry:std::filesystem::directory_iterator(folder,error)){
         std::error_code e;if(!entry.is_regular_file(e))continue;auto ext=entry.path().extension().string();
         std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
         if(ext!=".png"&&ext!=".jpg"&&ext!=".jpeg")continue;auto time=entry.last_write_time(e);if(newest.empty()||time>newestTime){newest=entry.path();newestTime=time;}
     }
-    auto where=utils::string::pathToString(folder);
+    auto where=folder.string();
     if(newest.empty()){utils::clipboard::write(where);FLAlertLayer::create(nullptr,"Pasta de imagens",fmt::format("Coloque a imagem (PNG/JPG) nesta pasta (caminho copiado) e toque em <cg>Imagem: da pasta</c> de novo:\n\n<cy>{}</c>",where),"OK",nullptr,400.f)->show();status("Nenhuma imagem na pasta.");return;}
     m_busy=true;useImage(newest);
 }
@@ -172,7 +172,7 @@ void AdminForm::onImageClear(CCObject*){setValue("image_path","");status("Sem im
 void AdminForm::useImage(std::filesystem::path const& path){
     auto ext=path.extension().string();std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return static_cast<char>(std::tolower(c));});
     if(ext!=".png"&&ext!=".jpg"&&ext!=".jpeg"){m_busy=false;status("Use PNG ou JPG.");return;}
-    auto data=file::readBinary(path);
+    auto data=file::readBinary(geobr6::aspp(path));
     if(data.isErr()||data.unwrap().empty()||data.unwrap().size()>3*1024*1024){m_busy=false;status("A imagem deve ter ate 3 MB.");return;}
     auto name=fmt::format("news/{}-{}{}",std::time(nullptr),std::random_device{}(),ext);
     status("Enviando imagem...");

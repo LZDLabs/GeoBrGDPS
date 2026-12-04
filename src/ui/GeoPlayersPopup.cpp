@@ -21,7 +21,7 @@ bool GeoPlayersPopup::init(){
  m_status=ui::makeLabel("","chatFont.fnt",.42f,{180,222,248});m_status->setPosition({275,15});m_mainLayer->addChild(m_status,4);
  fetch();return true;
 }
-void GeoPlayersPopup::onSearch(CCObject*){m_page=0;m_input->defocus();fetch();}
+void GeoPlayersPopup::onSearch(CCObject*){m_page=0;m_input->unfocus();fetch();}
 void GeoPlayersPopup::onPage(CCObject* s){if(m_busy)return;m_page=std::max(0,m_page+s->getTag());fetch();}
 void GeoPlayersPopup::fetch(){
  m_busy=true;m_status->setString("Carregando jogadores...");render();

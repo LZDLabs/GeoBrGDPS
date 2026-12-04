@@ -215,19 +215,34 @@ class $modify(GeoBRCollabReportMenu, MenuLayer) {
 // Saving a collab level: the host and the ADMs save the room's level; the
 // others' edits are already in the room (live), so nothing is overwritten.
 class $modify(GeoBRCollabPause, EditorPauseLayer) {
-    void saveLevel() {
-        EditorPauseLayer::saveLevel();
-        auto room = roomOfEditor(m_editorLayer);
+    // Room and level are read before GD saves (Save and Exit closes the editor).
+    static void saveRoom(std::string const& room, std::string const& level) {
         if (room.empty()) return;
         if (!geobr::collab::canSaveRoom(room)) {
             Notification::create("Collab: so o host e os ADMs salvam o level. Suas edicoes ja estao na sala.", NotificationIcon::Info, 3.f)->show();
             return;
         }
-        std::string level = m_editorLayer->getLevelString();
         CollabService::get()->saveSnapshot(room, level, [](bool ok, std::string message) {
             Notification::create(ok ? "Collab: level da sala salvo" : message, ok ? NotificationIcon::Success : NotificationIcon::Warning, 2.f)->show();
         });
     }
+    std::pair<std::string, std::string> roomState() {
+        auto room = roomOfEditor(m_editorLayer);
+        if (room.empty()) return {};
+        return {room, std::string(m_editorLayer->getLevelString())};
+    }
+#ifdef GEODE_IS_WINDOWS
+    // GD 2.2091 on Windows has saveLevel inlined into the three save buttons.
+    void onSave(CCObject* sender) { auto [room, level] = roomState(); EditorPauseLayer::onSave(sender); saveRoom(room, level); }
+    void onSaveAndPlay(CCObject* sender) { auto [room, level] = roomState(); EditorPauseLayer::onSaveAndPlay(sender); saveRoom(room, level); }
+    void onSaveAndExit(CCObject* sender) { auto [room, level] = roomState(); EditorPauseLayer::onSaveAndExit(sender); saveRoom(room, level); }
+#else
+    void saveLevel() {
+        EditorPauseLayer::saveLevel();
+        auto [room, level] = roomState();
+        saveRoom(room, level);
+    }
+#endif
 };
 
 // Publishing a collab level: host and ADMs only.

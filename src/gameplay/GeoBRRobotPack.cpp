@@ -1,6 +1,6 @@
 #include "GeoBRRobotPack.hpp"
 
-#include "../integrations/MoreIconsAPI.hpp"
+#include "../compat/MoreIconsOff.hpp"
 
 #include <Geode/Geode.hpp>
 
@@ -34,7 +34,7 @@ void registerGeoBRRobotPack() {
     if (registered) return;
 
     // Geode namespaces and flattens declared resources into this directory.
-    auto resourceDir = Mod::get()->getResourcesDir();
+    auto resourceDir = geobr6::stdp(Mod::get()->getResourcesDir());
     std::size_t count = 0;
 
     for (auto const& asset : RobotAssets) {

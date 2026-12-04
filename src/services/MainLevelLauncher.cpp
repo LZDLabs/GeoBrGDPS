@@ -6,7 +6,7 @@
 
 #include <Geode/binding/GJGameLevel.hpp>
 #include <Geode/utils/file.hpp>
-#include <hjfod.gmd-api/include/GMD.hpp>
+#include "../compat/LocalGmd.hpp"
 
 #include <filesystem>
 #include <fmt/format.h>
@@ -20,7 +20,7 @@ namespace {
 std::filesystem::path cachePath(MainLevel const& level) {
     auto extension = std::filesystem::path(level.gmdPath).extension().string();
     if (extension != ".gmd" && extension != ".gmd2" && extension != ".lvl") extension = ".gmd";
-    return Mod::get()->getSaveDir() / "main-level-cache" /
+    return geobr6::stdp(Mod::get()->getSaveDir()) / "main-level-cache" /
         fmt::format("{}-v{}{}", level.id, level.fileVersion, extension);
 }
 
@@ -90,7 +90,7 @@ ImportedMainLevel MainLevelLauncher::import(
     std::error_code directoryError;
     std::filesystem::create_directories(path.parent_path(), directoryError);
     if (directoryError) return fail("Nao foi possivel preparar o cache do level.");
-    if (auto written = geode::utils::file::writeBinary(path, bytes); written.isErr()) {
+    if (auto written = geode::utils::file::writeBinary(geobr6::aspp(path), bytes); written.isErr()) {
         return fail(fmt::format("Nao foi possivel salvar o .gmd: {}", written.unwrapErr()));
     }
 

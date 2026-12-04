@@ -45,9 +45,9 @@ namespace {
 // An empty GD level (default settings) so a brand new room is tagged too.
 constexpr char EmptyHeader[] = "kA13,0,kA15,0,kA16,0,kA14,,kA6,0,kA7,0,kA17,0,kA18,0,kS39,0,kA2,0,kA3,0,kA8,0,kA4,0,kA9,0,kA10,0,kA11,0";
 
-std::filesystem::path baseDir() { return Mod::get()->getSaveDir() / "collab"; }
+std::filesystem::path baseDir() { return geobr6::stdp(Mod::get()->getSaveDir()) / "collab"; }
 
-void saveLocalLevels() { LocalLevelManager::sharedState()->save(); }
+void saveLocalLevels() { LocalLevelManager::sharedState()->save(false); }
 }
 
 std::string roomOfSettings(LevelSettingsObject* settings) {
@@ -100,7 +100,7 @@ std::string CollabService::decompress(std::string const& data) {
 }
 
 std::string CollabService::packForGame(std::string const& level) {
-    return withoutNul(std::string(ZipUtils::compressString(gd::string(withoutNul(level)), false, 0)));
+    return withoutNul(std::string(ZipUtils::compressString(withoutNul(level), false, 0, 6)));
 }
 
 std::string CollabService::compress(std::string const& level) {
@@ -141,7 +141,7 @@ GJGameLevel* CollabService::localLevelFor(std::string const& room) {
 CollabService::Base CollabService::loadBase(std::string const& room) {
     Base base;
     if (!validRoomID(room)) return base;
-    auto text = utils::file::readString(baseDir() / (room + ".base"));
+    auto text = utils::file::readString(geobr6::aspp(baseDir() / (room + ".base")));
     if (text.isErr()) return base;
     base.level = text.unwrap();
     base.revision = Mod::get()->getSavedValue<int64_t>("collab-rev-" + room, 0);
@@ -153,7 +153,7 @@ void CollabService::saveBase(std::string const& room, std::string const& level, 
     if (!validRoomID(room)) return;
     std::error_code ec;
     std::filesystem::create_directories(baseDir(), ec);
-    if (utils::file::writeString(baseDir() / (room + ".base"), level).isErr()) log::warn("GeoBR collab: could not store the base of {}", room);
+    if (utils::file::writeString(geobr6::aspp(baseDir() / (room + ".base")), level).isErr()) log::warn("GeoBR collab: could not store the base of {}", room);
     Mod::get()->setSavedValue("collab-rev-" + room, revision);
 }
 

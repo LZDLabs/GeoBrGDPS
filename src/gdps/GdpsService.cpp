@@ -100,7 +100,7 @@ void Request::post(std::string const& path, matjson::Value body, Callback cb, bo
     WebRequest request;
     request.header("Content-Type", "application/json").header("Accept", "application/json")
         .userAgent(std::string("GeoBR-Mod/") + ClientVersion)
-        .timeout(std::chrono::seconds{25}).certVerification(true).followRedirects(false);
+        .timeout(asp::Duration::fromSecs(static_cast<long long>(25))).certVerification(true).followRedirects(false);
     request.bodyJSON(body);
     auto generation = m_generation;
     auto expected = *generation;

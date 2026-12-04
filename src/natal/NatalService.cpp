@@ -142,12 +142,12 @@ bool decorationsOn() {
 
 void applyTexturePack() {
     if (!decorationsOn()) return;
-    auto dir = Mod::get()->getConfigDir() / "texturas-natal";
+    auto dir = geobr6::stdp(Mod::get()->getConfigDir()) / "texturas-natal";
     std::error_code error;
     std::filesystem::create_directories(dir, error);
     if (std::filesystem::is_empty(dir, error)) return;
-    CCFileUtils::get()->addPriorityPath(utils::string::pathToString(dir).c_str());
-    log::info("Natal: texture folder in use ({})", utils::string::pathToString(dir));
+    CCFileUtils::get()->addPriorityPath(dir.string().c_str());
+    log::info("Natal: texture folder in use ({})", dir.string());
 }
 
 MainLevel mainLevelOf(matjson::Value const& row) {
@@ -394,14 +394,14 @@ void openBattleLevel(bool spectate) {
     auto row = level(id) ? *level(id) : b["level"];
     auto main = mainLevelOf(row);
     if (auto local = MainLevelLauncher::cached(main); local) {
-        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.3f, PlayLayer::scene(local.level, false, false)));
+        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.3f, PlayLayer::scene(local.level, false)));
         return;
     }
     if (!s_launch) s_launch = new geode::async::TaskHolder<geode::utils::web::WebResponse>();
     s_launch->spawn("GeoBR - batalha de Natal", MainLevelLauncher::download(main), [main](auto response) {
         auto imported = MainLevelLauncher::import(main, response);
         if (!imported) { notify("Batalha: " + imported.error, NotificationIcon::Error); return; }
-        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.3f, PlayLayer::scene(imported.level, false, false)));
+        CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.3f, PlayLayer::scene(imported.level, false)));
     });
 }
 

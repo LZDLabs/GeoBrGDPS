@@ -3,7 +3,7 @@
 #include "../config/GeoBRConfig.hpp"
 #include <fmt/format.h>
 namespace geobr {using geode::utils::web::WebRequest;using geode::utils::web::WebResponse;
-void ApiClient::configure(WebRequest&r,std::chrono::seconds timeout){r.header("Accept","application/json").header("x-geobr-version",ClientVersion).userAgent(std::string("GeoBR-Mod/")+ClientVersion).timeout(timeout).certVerification(true).followRedirects(true);}
+void ApiClient::configure(WebRequest&r,std::chrono::seconds timeout){r.header("Accept","application/json").header("x-geobr-version",ClientVersion).userAgent(std::string("GeoBR-Mod/")+ClientVersion).timeout(asp::Duration::fromSecs(static_cast<long long>(timeout.count()))).certVerification(true).followRedirects(true);}
 geode::utils::web::WebFuture ApiClient::get(std::string_view ep,QueryParams const&p){WebRequest r;configure(r,GeoBRConfig::RequestTimeout);for(auto const&[k,v]:p)r.param(k,v);return r.get(GeoBRConfig::endpointUrl(ep));}
 geode::utils::web::WebFuture ApiClient::post(std::string_view ep,matjson::Value const&b){WebRequest r;configure(r,GeoBRConfig::RequestTimeout);r.header("Content-Type","application/json").bodyJSON(b);return r.post(GeoBRConfig::endpointUrl(ep));}
 geode::utils::web::WebFuture ApiClient::getAuthorized(std::string url,std::string_view token,QueryParams const&p,std::chrono::seconds timeout){WebRequest r;configure(r,timeout);r.header("Authorization",fmt::format("Bearer {}",token));for(auto const&[k,v]:p)r.param(k,v);return r.get(std::move(url));}

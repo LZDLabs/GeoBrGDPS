@@ -68,10 +68,9 @@ bool CommunityTab::init(CCSize size) {
     m_input->setPosition({inputWidth / 2.f + 6.f, 15.f});
     m_input->setCommonFilter(CommonFilter::Any);
     m_input->setMaxCharCount(GeoBRConfig::MaxMessageCodepoints);
-    m_input->setTextAlign(TextInputAlign::Left);
+    m_input->setAlignment(Label::Alignment::Left);
     m_input->setID("community-message-input");
     m_input->setEnabled(true);
-    m_input->getInputNode()->setTouchEnabled(true);
     addChild(m_input, 8);
 
     auto keyboardMenu = CCMenu::create();
@@ -106,7 +105,6 @@ void CommunityTab::onProfile(CCObject* sender){auto peer=static_cast<CCNode*>(se
 
 void CommunityTab::onKeyboard(CCObject*) {
     m_input->setEnabled(true);
-    m_input->getInputNode()->setTouchEnabled(true);
     m_input->focus();
     feedback("Teclado aberto. Digite sua mensagem.");
 }

@@ -7,6 +7,9 @@
 #include <filesystem>
 #include <memory>
 
+// GD 2.2091 / Geode 6 build: Geode paths are asp::fs::Path; the std::filesystem
+// work below converts at the Geode calls (geobr6::stdp / geobr6::aspp).
+
 using namespace geode::prelude;
 using namespace geode::utils;
 
@@ -14,7 +17,9 @@ namespace geobr::update {
 namespace {
 
 constexpr char const* RepoRaw = "https://raw.githubusercontent.com/LZDLabs/GeoBrGDPS/main/";
-constexpr char const* ManifestPath = "updates/latest.json";
+// The GD 2.2091 packages have their own list (the GD 2.2081 ones are in
+// updates/latest.json and would not load on this GD version).
+constexpr char const* ManifestPath = "updates/gd2209/latest.json";
 
 #if defined(GEODE_IS_WINDOWS)
 constexpr char const* Platform = "win";
@@ -44,11 +49,11 @@ bool s_checked = false;
 // is never touched, nor a file Geode cannot read.
 void removeDuplicates(std::string const& id, std::filesystem::path const& keep, VersionInfo const& upTo) {
     std::error_code error;
-    for (auto const& entry : std::filesystem::directory_iterator(dirs::getModsDir(), error)) {
+    for (auto const& entry : std::filesystem::directory_iterator(geobr6::stdp(dirs::getModsDir()), error)) {
         std::error_code e;
         if (!entry.is_regular_file(e) || entry.path().extension() != ".geode") continue;
         if (std::filesystem::equivalent(entry.path(), keep, e)) continue;
-        auto metadata = ModMetadata::createFromGeodeFile(entry.path());
+        auto metadata = ModMetadata::createFromGeodeFile(geobr6::aspp(entry.path()));
         if (metadata.getID() != id || !metadata.getErrors().empty() || metadata.getVersion() > upTo) continue;
         std::filesystem::remove(entry.path(), e);
         log::warn("Update: removed duplicate package {} ({})", entry.path().filename().string(), e ? e.message() : "ok");
@@ -61,10 +66,10 @@ void removeDuplicates(std::string const& id, std::filesystem::path const& keep, 
 // start; this does exactly the same for a .geode the mod installed.
 geode::Result<> stageBinary(std::filesystem::path const& geodePath) {
     if (!Loader::get()->isPatchless()) return geode::Ok();
-    auto metadata = ModMetadata::createFromGeodeFile(geodePath);
+    auto metadata = ModMetadata::createFromGeodeFile(geobr6::aspp(geodePath));
     std::string binary(metadata.getBinaryName());
     if (binary.empty()) return geode::Err("pacote sem binario");
-    GEODE_UNWRAP_INTO(auto unzip, file::Unzip::create(geodePath));
+    GEODE_UNWRAP_INTO(auto unzip, file::Unzip::create(geobr6::aspp(geodePath)));
     if (!unzip.hasEntry(binary)) return geode::Err("binario " + binary + " nao esta no pacote");
     auto dir = dirs::getModRuntimeDir() / "binaries";
     (void)file::createDirectoryAll(dir);
@@ -75,7 +80,7 @@ geode::Result<> stageBinary(std::filesystem::path const& geodePath) {
 
 web::WebRequest request(int seconds) {
     web::WebRequest r;
-    r.timeout(std::chrono::seconds{seconds}).certVerification(true).followRedirects(true);
+    r.timeout(asp::Duration::fromSecs(seconds)).certVerification(true).followRedirects(true);
     return r;
 }
 
@@ -132,14 +137,15 @@ void install(std::shared_ptr<std::vector<Package>> list, size_t index, int insta
             return;
         }
         // Replace the package Geode actually loaded (its file name may differ).
-        auto target = dirs::getModsDir() / (pkg.id + ".geode");
+        auto modsDir = geobr6::stdp(dirs::getModsDir());
+        auto target = modsDir / (pkg.id + ".geode");
         if (auto mod = Loader::get()->getInstalledMod(pkg.id)) {
-            auto loaded = mod->getPackagePath();
+            auto loaded = geobr6::stdp(mod->getPackagePath());
             std::error_code e;
-            if (!loaded.empty() && loaded.parent_path() == dirs::getModsDir() && std::filesystem::exists(loaded, e)) target = loaded;
+            if (!loaded.empty() && loaded.parent_path() == modsDir && std::filesystem::exists(loaded, e)) target = loaded;
         }
-        auto temp = dirs::getModsDir() / (pkg.id + ".geode.download");
-        if (auto written = file::writeBinary(temp, data); !written) {
+        auto temp = modsDir / (pkg.id + ".geode.download");
+        if (auto written = file::writeBinary(geobr6::aspp(temp), data); !written) {
             finish(installed, fmt::format("{}: nao foi possivel gravar ({})", pkg.name, written.unwrapErr()));
             return;
         }
@@ -169,12 +175,12 @@ void repairStaleBinary(char const* compiledVersion) {
     static bool done = false;
     if (done) return;
     done = true;
-    removeDuplicates(Mod::get()->getID(), Mod::get()->getPackagePath(), Mod::get()->getVersion());
+    removeDuplicates(Mod::get()->getID(), geobr6::stdp(Mod::get()->getPackagePath()), Mod::get()->getVersion());
     auto packaged = Mod::get()->getVersion().toVString();
     auto running = std::string("v") + compiledVersion;
     if (packaged == running || packaged == compiledVersion) return;
     log::warn("Update: package is {} but the running binary is {}", packaged, compiledVersion);
-    if (auto staged = stageBinary(Mod::get()->getPackagePath()); !staged) {
+    if (auto staged = stageBinary(geobr6::stdp(Mod::get()->getPackagePath())); !staged) {
         log::error("Update: could not stage binary: {}", staged.unwrapErr());
         return;
     }
