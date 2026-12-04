@@ -35,7 +35,7 @@ std::vector<AdminForm::Field> AdminForm::fields()const{
 AdminForm* AdminForm::create(AdminEntity entity,matjson::Value row){auto p=new AdminForm;if(p->init(entity,std::move(row))){p->autorelease();return p;}delete p;return nullptr;}
 bool AdminForm::init(AdminEntity entity,matjson::Value row){
     if(!Popup::init(500,300))return false;visual::fitPopup(m_mainLayer,{500,300});visual::stylePopup(m_mainLayer,m_bgSprite,{500,300},{53,39,78});auto bg=visual::theme({486,286},"cosmos");bg->setPosition({7,7});m_mainLayer->addChild(bg,-1);m_entity=entity;m_row=std::move(row);m_id=jsonutil::integerOr(m_row,"id");m_recordID=scalar(m_row,"id","");setTitle((!m_recordID.empty()?"Editar - ":"Criar - ")+adminTitle(entity),"goldFont.fnt",.58f,17);setID("geobr-admin-form");
-    auto scroll=ScrollLayer::create({462,213},true,true);scroll->setPosition({19,49});scroll->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(6));m_mainLayer->addChild(scroll);
+    auto scroll=ui::makeScroll({462,213},true,true);scroll->setPosition({19,49});scroll->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(6));m_mainLayer->addChild(scroll);
     for(auto field:fields()){
         Input input;input.field=field;auto v=scalar(m_row,field.key,field.initial);
         auto node=CCNode::create();node->setContentSize({456,42});node->setAnchorPoint({.5f,.5f});

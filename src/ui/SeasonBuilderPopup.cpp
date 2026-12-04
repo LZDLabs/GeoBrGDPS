@@ -14,7 +14,7 @@ bool SeasonBuilderPopup::init(){
  m_name=TextInput::create(470,"Nome da proxima temporada","chatFont.fnt");m_name->setMaxCharCount(60);m_name->setString("Expedicao GeoBR");m_name->setPosition({260,270});m_mainLayer->addChild(m_name);
  const char* names[]={"Dias","Etapas","Missoes","XP / etapa"};const char* defaults[]={"30","30","24","100"};
  for(int i=0;i<4;++i){float x=75.f+123*i;auto l=ui::makeLabel(names[i],"bigFont.fnt",.28f,{206,225,255});l->setPosition({x,240});m_mainLayer->addChild(l);m_numbers[i]=TextInput::create(108,names[i],"chatFont.fnt");m_numbers[i]->setCommonFilter(CommonFilter::Uint);m_numbers[i]->setString(defaults[i]);m_numbers[i]->setPosition({x,215});m_mainLayer->addChild(m_numbers[i]);}
- m_preview=ScrollLayer::create({474,132},true,true);m_preview->setPosition({23,58});m_preview->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(4));m_mainLayer->addChild(m_preview);
+ m_preview=ui::makeScroll({474,132},true,true);m_preview->setPosition({23,58});m_preview->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(4));m_mainLayer->addChild(m_preview);
  auto menu=CCMenu::create();menu->setPosition({0,0});m_mainLayer->addChild(menu,5);
  auto generate=ui::makeTextButton("Gerar previa",194,"GJ_button_04.png",this,menu_selector(SeasonBuilderPopup::onGenerate),.35f,28);generate->setPosition({142,29});menu->addChild(generate);
  auto publish=ui::makeTextButton("Agendar passe",194,"GJ_button_01.png",this,menu_selector(SeasonBuilderPopup::onPublish),.35f,28);publish->setPosition({378,29});menu->addChild(publish);

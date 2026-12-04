@@ -19,6 +19,8 @@ add_library(${PROJECT_NAME} SHARED
     src/ui/ProfilePreviewPopup.cpp
     src/ui/ExtrasPopup.cpp
     src/main.cpp
+    src/compat/LayoutGuard.cpp
+    src/compat/ThunkStubs.cpp
     src/ui/ProgressionPopup.cpp
     src/ui/SeasonBuilderPopup.cpp
     src/ui/GeoMapPopup.cpp

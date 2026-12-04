@@ -7,6 +7,7 @@
 #include "../services/AccessService.hpp"
 #include "../services/PresenceService.hpp"
 #include "GdpsService.hpp"
+#include "../compat/LayoutGuard.hpp"
 #include "../services/UpdateService.hpp"
 #include "../ui/GdpsPopups.hpp"
 #include "../ui/UIHelpers.hpp"
@@ -58,6 +59,7 @@ class $modify(GeoBRServerMenu, MenuLayer) {
         if (!MenuLayer::init()) return false;
         update::repairStaleBinary(geobr::ClientVersion);
         update::checkOnce();
+        geobr::compat::noticeIfMismatched();
         if (!gdps::coreInstalled()) return true;
         bool on = gdps::enabled();
         auto button = smallButton(on ? "GDPS" : "Oficial", on ? "GJ_button_01.png" : "GJ_button_04.png", this,

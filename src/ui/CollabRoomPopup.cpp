@@ -206,7 +206,7 @@ void CollabRoomPopup::renderLog() {
     auto panel = ui::makePanel({W - 40, 170}, {14, 24, 43}, 255);
     panel->setPosition({W / 2, H / 2 - 4});
     m_content->addChild(panel);
-    auto scroll = ScrollLayer::create({W - 52, 162}, true, true);
+    auto scroll = ui::makeScroll({W - 52, 162}, true, true);
     scroll->setPosition({26, H / 2 - 85});
     scroll->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(2));
     m_content->addChild(scroll, 2);

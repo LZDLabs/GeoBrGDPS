@@ -72,7 +72,7 @@ void ProgressionPopup::render(){
  auto menu=CCMenu::create();menu->setPosition({0,0});m_view->addChild(menu,5);
  for(int i=0;i<3;++i){auto b=ui::makeTextButton(i==2?"Ranking":i?"Caixas":"Levels",145,m_tab==i?"GJ_button_01.png":"GJ_button_04.png",this,menu_selector(ProgressionPopup::onTab),.35f,27);b->setPosition({110.f+i*165,275});b->setTag(i);menu->addChild(b);}
  if(m_tab==2){
-  auto list=ScrollLayer::create({492,218},true,true);list->setPosition({29,32});list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(5));m_view->addChild(list);
+  auto list=ui::makeScroll({492,218},true,true);list->setPosition({29,32});list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(5));m_view->addChild(list);
   if(m_leaderboard.isArray()){int rank=0;for(auto const& row:m_leaderboard.asArray().unwrap()){
    auto card=ui::makePanel({484,45},rank<3?ccColor3B{64,44,92}:ccColor3B{30,32,57},255);card->setAnchorPoint({.5f,.5f});
    text(card,fmt::format("#{}",++rank),{25,23},.35f,42,{255,221,128});

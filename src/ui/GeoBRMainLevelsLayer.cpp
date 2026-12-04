@@ -230,7 +230,7 @@ void GeoBRMainLevelsLayer::showState(std::string const& message, bool loading, b
     m_playButton = nullptr;
     m_card->removeAllChildrenWithCleanup(true);
 
-    auto panel = ui::makePanel(m_card->getContentSize(), {18, 48, 91}, 235);
+    auto panel = ui::makePanel(m_card->getContentSize(), {18, 48, 91}, 245);
     panel->setPosition(m_card->getContentSize() / 2.f);
     m_card->addChild(panel);
 
@@ -274,7 +274,7 @@ void GeoBRMainLevelsLayer::renderCurrent() {
     m_card->addChild(panel);
 
     auto leftWidth = 102.f;
-    auto difficultyPanel = ui::makePanel({leftWidth - 12.f, size.height - 28.f}, {9, 31, 68}, 235);
+    auto difficultyPanel = ui::makePanel({leftWidth - 12.f, size.height - 28.f}, {9, 31, 68}, 245);
     difficultyPanel->setPosition({leftWidth / 2.f + 2.f, size.height / 2.f - 1.f});
     m_card->addChild(difficultyPanel, 1);
 

@@ -139,10 +139,10 @@ bool GdpsList::init(CCSize size, Pressed pressed) {
     m_pressed = std::move(pressed);
     setContentSize(size);
     setAnchorPoint({.5f, .5f});
-    auto panel = ui::makePanel(size, {16, 30, 60}, 170);
+    auto panel = ui::makePanel(size, {16, 30, 60}, 245);
     panel->setPosition({size.width / 2, size.height / 2});
     addChild(panel);
-    m_scroll = ScrollLayer::create({size.width - 8, size.height - 8}, true, true);
+    m_scroll = ui::makeScroll({size.width - 8, size.height - 8}, true, true);
     m_scroll->setPosition({4, 4});
     m_scroll->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(3));
     addChild(m_scroll, 2);

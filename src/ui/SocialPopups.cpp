@@ -80,7 +80,7 @@ bool ChatPopup::init(ChatKind kind, std::string id, std::string title) {
     auto panel = ui::makePanel({440, 180}, {14, 24, 43}, 255);
     panel->setPosition({235, 158});
     m_mainLayer->addChild(panel);
-    m_list = ScrollLayer::create({432, 174}, true, true);
+    m_list = ui::makeScroll({432, 174}, true, true);
     m_list->setPosition({19, 71});
     m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(5));
     m_mainLayer->addChild(m_list);

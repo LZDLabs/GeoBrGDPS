@@ -49,10 +49,10 @@ bool CommunityTab::init(CCSize size) {
     addChild(refreshMenu);
     auto cancelMenu=CCMenu::create();cancelMenu->setPosition({size.width-144,size.height-15});cancelMenu->addChild(ui::makeTextButton("Cancelar resposta",112,"GJ_button_04.png",this,menu_selector(CommunityTab::onCancelReply),.23f,25));addChild(cancelMenu);
     CCSize listSize {size.width - 12.f, size.height - 86.f};
-    auto background = ui::makePanel(listSize, {10, 28, 62}, 170);
+    auto background = ui::makePanel(listSize, {10, 28, 62}, 245);
     background->setPosition({size.width / 2.f, listSize.height / 2.f + 46.f});
     addChild(background);
-    m_list = ScrollLayer::create(listSize, true, true);
+    m_list = ui::makeScroll(listSize, true, true);
     m_list->setPosition({6.f, 46.f});
     m_list->setID("community-scroll");
     m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(3.f));

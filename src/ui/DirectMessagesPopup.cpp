@@ -12,7 +12,7 @@ DirectMessagesPopup* DirectMessagesPopup::create(std::string const& peer){auto p
 bool DirectMessagesPopup::init(std::string const& peer){
  if(!Popup::init(510,310))return false;visual::fitPopup(m_mainLayer,{510,310});visual::stylePopup(m_mainLayer,m_bgSprite,{510,310},{31,30,55});setTitle("Mensagens privadas");setID("geobr-dms");m_peer=peer;
  auto panel=ui::makePanel({476,182},{14,24,43},255);panel->setPosition({255,160});m_mainLayer->addChild(panel);
- m_list=ScrollLayer::create({468,176},true,true);m_list->setPosition({21,72});m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(6));m_mainLayer->addChild(m_list);
+ m_list=ui::makeScroll({468,176},true,true);m_list->setPosition({21,72});m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(6));m_mainLayer->addChild(m_list);
  m_context=ui::makeLabel("","bigFont.fnt",.32f,{164,231,225});m_context->setPosition({255,269});m_mainLayer->addChild(m_context);
  m_input=TextInput::create(335,"Escreva uma mensagem...","chatFont.fnt");m_input->setCommonFilter(CommonFilter::Any);m_input->setMaxCharCount(300);m_input->setPosition({188,39});m_mainLayer->addChild(m_input);
  auto menu=CCMenu::create();menu->setPosition({0,0});m_mainLayer->addChild(menu);

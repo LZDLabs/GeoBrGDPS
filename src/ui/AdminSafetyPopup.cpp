@@ -36,7 +36,7 @@ AdminSafetyPopup* AdminSafetyPopup::create(){auto p=new AdminSafetyPopup;if(p->i
 bool AdminSafetyPopup::init(){
  if(!Popup::init(520,320))return false;visual::fitPopup(m_mainLayer,{520,320});visual::stylePopup(m_mainLayer,m_bgSprite,{520,320},{40,35,65});setTitle("Seguranca GeoBR");auto menu=CCMenu::create();menu->setPosition({0,0});m_mainLayer->addChild(menu);
  const char* tabs[]={"Jogadores","Punicoes","Versoes","Historico"};for(int i=0;i<4;++i){auto b=ui::makeTextButton(tabs[i],112,"GJ_button_04.png",this,menu_selector(AdminSafetyPopup::onTab),.28f,28);b->setPosition({77.f+122*i,265});b->setTag(i);menu->addChild(b);}
- m_list=ScrollLayer::create({476,190},true,true);m_list->setPosition({22,60});m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(5));m_mainLayer->addChild(m_list);
+ m_list=ui::makeScroll({476,190},true,true);m_list->setPosition({22,60});m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(5));m_mainLayer->addChild(m_list);
  auto refresh=ui::makeTextButton("Atualizar",140,"GJ_button_01.png",this,menu_selector(AdminSafetyPopup::onRefresh),.31f,28);refresh->setPosition({125,34});menu->addChild(refresh);auto add=ui::makeTextButton("Adicionar versao",210,"GJ_button_04.png",this,menu_selector(AdminSafetyPopup::onNew),.29f,28);add->setPosition({362,34});menu->addChild(add);
  m_status=ui::makeLabel("","chatFont.fnt",.35f);m_status->setPosition({260,12});m_mainLayer->addChild(m_status);load();return true;
 }

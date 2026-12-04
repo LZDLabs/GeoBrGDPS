@@ -74,6 +74,12 @@ void Frame::updateDisplayedOpacity(GLubyte parentOpacity) {
     redraw();
 }
 
+void Frame::setDisabled(bool disabled) {
+    if (m_disabled == disabled) return;
+    m_disabled = disabled;
+    redraw();
+}
+
 void Frame::setBorderColor(ccColor3B color) {
     m_border = color;
     redraw();
@@ -85,7 +91,7 @@ void Frame::redraw() {
     auto size = getContentSize();
     if (size.width < 2 || size.height < 2) return;
     float alpha = getDisplayedOpacity() / 255.f;
-    auto fill = getColor();
+    auto fill = m_disabled ? ccColor3B{78, 80, 92} : getColor();
     // CCDrawNode blends premultiplied (GL_ONE, 1 - a): scale colour by alpha.
     auto premul = [](ccColor4F c) { return ccColor4F{c.r * c.a, c.g * c.a, c.b * c.a, c.a}; };
     auto polygon = [&](std::array<CCPoint, 8> points, ccColor4F color) {
@@ -123,9 +129,14 @@ Button* Button::create(CCNode* sprite, CCObject* target, SEL_MenuHandler callbac
 
 void Button::setEnabled(bool enabled) {
     CCMenuItemSpriteExtra::setEnabled(enabled);
-    if (auto rgba = typeinfo_cast<CCRGBAProtocol*>(getNormalImage())) {
-        rgba->setCascadeOpacityEnabled(true);
-        rgba->setOpacity(enabled ? 255 : 120);
+    // Disabled = solid grey (translucent buttons looked broken over themes).
+    auto image = getNormalImage();
+    if (!image) return;
+    if (auto rgba = typeinfo_cast<CCRGBAProtocol*>(image)) rgba->setOpacity(255);
+    for (auto child : CCArrayExt<CCNode*>(image->getChildren())) {
+        if (auto frame = typeinfo_cast<Frame*>(child)) frame->setDisabled(!enabled);
+        else if (auto label = typeinfo_cast<CCLabelBMFont*>(child); label && label->getColor() != ccColor3B{0, 0, 0})
+            label->setColor(enabled ? ccColor3B{255, 255, 255} : ccColor3B{170, 170, 178});
     }
 }
 
@@ -170,6 +181,12 @@ CCMenuItemSpriteExtra* makeTextButton(std::string const& text, int width, char c
     node->addChild(shadow, 1);
     node->addChild(label, 2);
     return Button::create(node, target, cb);
+}
+
+ScrollLayer* makeScroll(CCSize size, bool wheel, bool vertical) {
+    auto s = ScrollLayer::create(size, wheel, vertical);
+    s->setAnchorPoint({0, 0});
+    return s;
 }
 
 void clearScroll(ScrollLayer* s) {

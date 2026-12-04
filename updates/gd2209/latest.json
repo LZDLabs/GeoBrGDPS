@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "notes": "1.17.0 para GD 2.2091 (Geode 6.0.0): GeoBR Natal 2026 + collab profissional (fim do portal amarelo infinito, aviso do chat, painel Sala, moderacao).",
+  "notes": "1.17.0 para GD 2.2091 (Geode 6.0.0): Natal 2026 + collab. Correcao: telas deslocadas (listas, GeoPass), botoes sem transparencia, GD diferente nao trava.",
   "packages": [
     {
       "id": "geobr.geobrmod",
@@ -9,11 +9,11 @@
       "files": {
         "android64": {
           "url": "https://raw.githubusercontent.com/LZDLabs/GeoBrGDPS/main/updates/gd2209/geobr.geobrmod.geode",
-          "sha256": "d4b8e8989f4d72cdac0fe1d03d5b31d55c3e7cdb81e84cfbff2509b061f409c8"
+          "sha256": "6a9769495478d95311ffbeb8362335e4ba40743eab2877334f97c5a3ca62dea8"
         },
         "win": {
           "url": "https://raw.githubusercontent.com/LZDLabs/GeoBrGDPS/main/updates/gd2209/geobr.geobrmod.geode",
-          "sha256": "d4b8e8989f4d72cdac0fe1d03d5b31d55c3e7cdb81e84cfbff2509b061f409c8"
+          "sha256": "6a9769495478d95311ffbeb8362335e4ba40743eab2877334f97c5a3ca62dea8"
         }
       }
     },

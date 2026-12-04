@@ -72,21 +72,21 @@ void GeoPassPopup::render(){
  for(int side=0;side<2;++side){auto spr=CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");spr->setScale(.36f);spr->setFlipX(side==1);auto b=CCMenuItemSpriteExtra::create(spr,this,menu_selector(GeoPassPopup::onPage));b->setTag(side?1:-1);b->setPosition({side?532.f:18.f,145});b->setEnabled(side?m_page+1<pages:m_page>0);b->setVisible(pages>1);spr->setOpacity(b->isEnabled()?255:85);menu->addChild(b);}
  for(int i=0;i<4;++i){int index=m_page*4+i;if(index>=rewards.size())break;auto const& r=rewards[index];int step=jsonutil::integerOr(r,"tier");bool claimed=jsonutil::boolOr(r,"claimed"),ready=xp>=step*per;float x=95.f+i*120;
  auto kind=jsonutil::stringOr(r,"kind");bool skin=kind=="skin";
- auto card=ui::makePanel({108,109},claimed?ccColor3B{26,90,77}:ready?ccColor3B{79,44,130}:skin?ccColor3B{57,43,91}:ccColor3B{32,36,65},255);card->setPosition({x,147});m_view->addChild(card);
- label(m_view,fmt::format("ETAPA {}",step),{x,190},.25f,94,skin?ccColor3B{255,230,128}:ccColor3B{186,204,240});
- auto icon=visual::rewardIcon(r,43);icon->setPosition({x,155});m_view->addChild(icon,2);
+ auto card=ui::makePanel({108,105},claimed?ccColor3B{26,90,77}:ready?ccColor3B{79,44,130}:skin?ccColor3B{57,43,91}:ccColor3B{32,36,65},255);card->setPosition({x,152});m_view->addChild(card);
+ label(m_view,fmt::format("ETAPA {}",step),{x,193},.25f,94,skin?ccColor3B{255,230,128}:ccColor3B{186,204,240});
+ auto icon=visual::rewardIcon(r,43);icon->setPosition({x,161});m_view->addChild(icon,2);
  std::string caption=GeoPassService::rewardLabel(r);if(jsonutil::integerOr(r,"bonus_crate")>0)caption+=" + Caixa";
- label(m_view,caption,{x,124},.25f,96,{236,234,255});
- auto b=ui::makeTextButton(claimed?"Recebido":ready?"Resgatar":"Bloqueado",94,ready&&!claimed?"GJ_button_01.png":"GJ_button_04.png",this,menu_selector(GeoPassPopup::onClaim),.26f,25);b->setTag(jsonutil::integerOr(r,"id"));b->setPosition({x,99});b->setEnabled(ready&&!claimed&&!m_busy);menu->addChild(b);
+ label(m_view,caption,{x,128},.25f,96,{236,234,255});
+ auto b=ui::makeTextButton(claimed?"Recebido":ready?"Resgatar":"Bloqueado",94,ready&&!claimed?"GJ_button_01.png":"GJ_button_04.png",this,menu_selector(GeoPassPopup::onClaim),.26f,22);b->setTag(jsonutil::integerOr(r,"id"));b->setPosition({x,93});b->setEnabled(ready&&!claimed&&!m_busy);menu->addChild(b);
  }
- for(int i=0;i<2;++i){auto b=ui::makeTextButton(i?"Caixas":"Levels",84,"GJ_button_04.png",this,menu_selector(GeoPassPopup::onProgress),.26f,22);b->setTag(i);b->setPosition({i?477.f:73.f,77});menu->addChild(b);}
- label(m_view,fmt::format("{} / {}",m_page+1,pages),{275,77},.22f,100,{174,170,209});
- auto q=object(m_state,"quest");auto panel=ui::makePanel({506,58},{28,29,56},255);panel->setPosition({275,42});m_view->addChild(panel);
- label(m_view,q.isObject()?jsonutil::stringOr(q,"title"):"Carregando missao...",{35,60},.29f,358,{255,235,145},true);
+ for(int i=0;i<2;++i){auto b=ui::makeTextButton(i?"Caixas":"Levels",84,"GJ_button_04.png",this,menu_selector(GeoPassPopup::onProgress),.24f,20);b->setTag(i);b->setPosition({i?477.f:73.f,70});menu->addChild(b);}
+ label(m_view,fmt::format("{} / {}",m_page+1,pages),{275,70},.22f,100,{174,170,209});
+ auto q=object(m_state,"quest");auto panel=ui::makePanel({506,46},{28,29,56},255);panel->setPosition({275,33});m_view->addChild(panel);
+ label(m_view,q.isObject()?jsonutil::stringOr(q,"title"):"Carregando missao...",{35,47},.29f,358,{255,235,145},true);
  auto goal=std::max<int64_t>(1,jsonutil::integerOr(q,"goal")),progress=jsonutil::integerOr(q,"progress");
- label(m_view,fmt::format("{}/{} | +{} XP | +{} Tokens",progress,goal,jsonutil::integerOr(q,"xp"),jsonutil::integerOr(q,"tokens")),{35,42},.24f,354,{180,213,251},true);
- auto qb=visual::bar({355,5},float(progress)/goal,{117,213,181});qb->setPosition({35,23});m_view->addChild(qb);
- auto quest=ui::makeTextButton("Missao",103,"GJ_button_01.png",this,menu_selector(GeoPassPopup::onQuest),.32f,28);quest->setPosition({459,40});menu->addChild(quest);
+ label(m_view,fmt::format("{}/{} | +{} XP | +{} Tokens",progress,goal,jsonutil::integerOr(q,"xp"),jsonutil::integerOr(q,"tokens")),{35,34},.24f,354,{180,213,251},true);
+ auto qb=visual::bar({355,5},float(progress)/goal,{117,213,181});qb->setPosition({35,19});m_view->addChild(qb);
+ auto quest=ui::makeTextButton("Missao",103,"GJ_button_01.png",this,menu_selector(GeoPassPopup::onQuest),.3f,24);quest->setPosition({459,33});menu->addChild(quest);
 }
 void GeoPassPopup::onProgress(CCObject* s){if(auto p=ProgressionPopup::create(s->getTag()))p->show();}
 void GeoPassPopup::onPage(CCObject* sender){m_page+=sender->getTag();render();}

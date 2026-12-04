@@ -1,3 +1,4 @@
+#include "compat/LayoutGuard.hpp"
 #include "natal/NatalService.hpp"
 #include "services/PresenceService.hpp"
 #include "ui/GeoBRHubLayer.hpp"
@@ -20,6 +21,7 @@ $on_mod(Loaded){
   log::info("GeoBR: servidor oficial, mod em espera (so o botao de servidor fica ativo)");
   return;
  }
+ geobr::compat::protectMismatchedLayout();
  geobr::registerGeoBRRobotPack();
  geobr::natal::applyTexturePack();
 }

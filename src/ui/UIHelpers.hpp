@@ -29,6 +29,7 @@ public:
     void setOpacity(GLubyte opacity) override;
     void updateDisplayedOpacity(GLubyte parentOpacity) override;
     void setBorderColor(cocos2d::ccColor3B color);
+    void setDisabled(bool disabled);
 
 private:
     bool init(cocos2d::CCSize size, cocos2d::ccColor3B fill, GLubyte opacity, bool shadow);
@@ -36,6 +37,7 @@ private:
     cocos2d::CCDrawNode* m_draw = nullptr;
     cocos2d::ccColor3B m_border {255, 255, 255};
     bool m_shadow = true;
+    bool m_disabled = false;
 };
 
 // Menu item that dims itself when disabled (GD's own item does not).
@@ -46,12 +48,14 @@ public:
 };
 
 cocos2d::CCLabelBMFont* makeLabel(std::string const&, char const*, float, cocos2d::ccColor3B = {255, 255, 255});
-Frame* makePanel(cocos2d::CCSize, cocos2d::ccColor3B = {20, 45, 84}, GLubyte = 210);
+Frame* makePanel(cocos2d::CCSize, cocos2d::ccColor3B = {20, 45, 84}, GLubyte = 250);
 // `bg` keeps the RC5 call sites: GJ_button_01 green, 02/03 blue/cyan,
 // 04 slate (secondary), 05 gold, 06 red (danger).
 CCMenuItemSpriteExtra* makeTextButton(std::string const&, int, char const*, cocos2d::CCObject*, cocos2d::SEL_MenuHandler, float = .45f, float = 28.f);
 cocos2d::ccColor3B buttonColor(char const* bg);
 void clearScroll(geode::ScrollLayer*);
+// Geode 6 anchors ScrollLayer at its centre; GeoBR places lists by the corner.
+geode::ScrollLayer* makeScroll(cocos2d::CCSize size, bool wheel = true, bool vertical = true);
 std::string compactNumber(std::int64_t);
 // Safe substring: never throws when `pos` is beyond the end.
 std::string slice(std::string const& value, std::size_t pos, std::size_t count = std::string::npos);
