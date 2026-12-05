@@ -68,6 +68,8 @@ bool GeoBRHubLayer::init(){
     return true;
 }
 
+void GeoBRHubLayer::openChat(){if(auto p=create()){p->show();p->selectTab(1);}}
+
 void GeoBRHubLayer::selectTab(int tab){
     for(int i=0;i<2;++i){
         m_tabs[i]->setVisible(i==tab);

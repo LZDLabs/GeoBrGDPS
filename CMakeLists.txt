@@ -19,6 +19,8 @@ add_library(${PROJECT_NAME} SHARED
     src/ui/ProfilePreviewPopup.cpp
     src/ui/ExtrasPopup.cpp
     src/main.cpp
+    src/hooks/MenuExtrasHook.cpp
+    src/ui/GdpsPackEditor.cpp
     src/ui/Toast.cpp
     src/profile/Cosmetics.cpp
     src/profile/CosmeticsService.cpp

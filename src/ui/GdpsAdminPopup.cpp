@@ -1,6 +1,7 @@
 // GDPS admin panel. The tabs shown follow the permissions the server returned
 // for this account; every action is checked again on the server.
 #include "GdpsPopups.hpp"
+#include "GdpsPackEditor.hpp"
 #include "GdpsRatePopup.hpp"
 #include "AdminPanel.hpp"
 #include <Geode/binding/GJAccountManager.hpp>
@@ -598,40 +599,11 @@ void GdpsAdminPopup::openGeoBRPanel() {
 }
 
 void GdpsAdminPopup::editPack(matjson::Value pack) {
-    auto id = num(pack, "id");
-    // One field per level ID (GD's Map Packs have 3 levels).
-    auto ids = splitIds(str(pack, "level_ids"));
-    auto idAt = [&](size_t i) { return i < ids.size() ? ids[i] : std::string(); };
-    auto prompt = GdpsPrompt::create(id ? fmt::format("Map Pack #{}", id) : "Novo Map Pack",
-        "Dificuldade: 0 Auto a 5 Insane, 6 a 10 Demons. Cor: #RRGGBB.",
-        {{"Nome", str(pack, "name"), CommonFilter::Any, 40},
-         {"ID level 1", idAt(0), CommonFilter::Uint, 10}, {"ID level 2", idAt(1), CommonFilter::Uint, 10}, {"ID level 3", idAt(2), CommonFilter::Uint, 10},
-         {"Estrelas", id ? str(pack, "stars") : "0", CommonFilter::Uint, 2}, {"Moedas", id ? str(pack, "coins") : "0", CommonFilter::Uint, 2},
-         {"Dificuldade", id ? str(pack, "difficulty") : "0", CommonFilter::Uint, 2}, {"Cor", str(pack, "text_color").empty() ? "#ffffff" : str(pack, "text_color"), CommonFilter::Any, 11}},
-        {"Salvar", "Cancelar"}, [this, id](int b, auto const& v) {
-            if (b != 0) return;
-            auto body = matjson::makeObject({{"name", v[0]}, {"levels", joinIds({v[1], v[2], v[3]})}, {"stars", toInt(v[4])}, {"coins", toInt(v[5])}, {"difficulty", toInt(v[6])}, {"text_color", v[7]}, {"bar_color", v[7]}});
-            if (id) body["pack_id"] = id;
-            act("packs.save", body, "Map Pack salvo.");
-        });
-    if (prompt) prompt->show();
+    if (auto p = GdpsPackEditor::create(std::move(pack), false, [weak = WeakRef<GdpsAdminPopup>(this)](matjson::Value body) { if (auto self = weak.lock()) self->act("packs.save", body, "Map Pack salvo."); })) p->show();
 }
 
 void GdpsAdminPopup::editGauntlet(matjson::Value gauntlet) {
-    auto id = num(gauntlet, "id");
-    auto prompt = GdpsPrompt::create(id ? fmt::format("Gauntlet {}", id) : "Gauntlet",
-        "Tipo: 1 Fire, 2 Ice, 3 Poison, 4 Shadow, 5 Lava, 6 Bonus, 7 Chaos, 8 Demon, 9 Time, 10 Crystal... Exatamente 5 levels.",
-        [&] {
-            auto ids = splitIds(str(gauntlet, "level_ids"));
-            std::vector<GdpsPrompt::Field> fields = {{"Tipo (1-99)", id ? std::to_string(id) : "1", CommonFilter::Uint, 2}};
-            for (size_t i = 0; i < 5; ++i) fields.push_back({fmt::format("ID level {}", i + 1), i < ids.size() ? ids[i] : std::string(), CommonFilter::Uint, 10});
-            return fields;
-        }(),
-        {"Salvar", "Cancelar"}, [this](int b, auto const& v) {
-            if (b != 0) return;
-            act("gauntlets.save", matjson::makeObject({{"gauntlet_id", toInt(v[0])}, {"levels", joinIds({v[1], v[2], v[3], v[4], v[5]})}}), "Gauntlet salva.");
-        });
-    if (prompt) prompt->show();
+    if (auto p = GdpsPackEditor::create(std::move(gauntlet), true, [weak = WeakRef<GdpsAdminPopup>(this)](matjson::Value body) { if (auto self = weak.lock()) self->act("gauntlets.save", body, "Gauntlet salva."); })) p->show();
 }
 
 // ------------------------------------------------------------- role editor
