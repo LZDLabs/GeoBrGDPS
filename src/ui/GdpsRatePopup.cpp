@@ -1,3 +1,4 @@
+#include "Toast.hpp"
 #include "GdpsRatePopup.hpp"
 #include "UIHelpers.hpp"
 
@@ -150,7 +151,7 @@ void GdpsRatePopup::onSubmit(CCObject*) {
         auto finish = [weak](std::string const& text) {
             auto self = weak.lock();
             if (!self) return;
-            Notification::create(text, NotificationIcon::Success, 2.f)->show();
+            geobr::toast(text, NotificationIcon::Success, 2.f);
             if (self->m_done) self->m_done();
             self->onClose(nullptr);
         };

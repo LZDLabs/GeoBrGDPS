@@ -9,6 +9,8 @@ using namespace geode::prelude;
 class $modify(GeoBRMainLevelGameManager,GameManager){
  void reportPercentageForLevel(int id,int pct,bool practice){GameManager::reportPercentageForLevel(id,pct,practice);geobr::MainLevelProgress::report(id,pct,practice);}
 };
+// GeoPass quests (reads GD members; off on GD builds with other offsets). Main Level
+// progress, attempts, blue coins and the coin counter: MainLevelPlayHook (member-free).
 class $modify(GeoBRPassPlayLayer,PlayLayer){
  struct Fields{std::string attempt,run;bool deathSent=false,completeSent=false,reachSent=false;float elapsed=0;};
  void beginQuestAttempt(){m_fields->attempt=geobr::visual::uuid();m_fields->run=geobr::GeoPassService::get()->currentRun();m_fields->elapsed=0;m_fields->deathSent=false;m_fields->completeSent=false;m_fields->reachSent=false;}

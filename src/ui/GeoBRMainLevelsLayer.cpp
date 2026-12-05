@@ -1,3 +1,6 @@
+#include "../compat/LayoutGuard.hpp"
+#include "../services/MainLevelPlay.hpp"
+#include "../services/MainLevelProgress.hpp"
 #include "GeoBRMainLevelsLayer.hpp"
 #include "../services/AccessService.hpp"
 
@@ -20,6 +23,21 @@
 #include <fmt/format.h>
 
 using namespace geode::prelude;
+
+namespace {
+// Followed in PlayLayer without GD members (progress, death %, blue coins, counter);
+// coins shown as verified only when GJGameLevel matches the bindings on this GD.
+void playMainLevel(GJGameLevel* level, geobr::MainLevel const& meta) {
+    if (!level) return;
+    geobr::mainplay::arm(level, geobr::MainLevelProgress::localLevelID(meta.id), meta.coins);
+    if (geobr::compat::levelLayoutMatches()) {
+        level->m_coins = meta.coins;
+        level->m_coinsVerified = 1;
+    }
+    CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.35f, PlayLayer::scene(level, false)));
+}
+}
+
 
 namespace geobr {
 
@@ -168,7 +186,7 @@ void GeoBRMainLevelsLayer::onOpenLevel(CCObject*) {
         return;
     }
 
-    if(auto local=MainLevelLauncher::cached(level);local){CCDirector::sharedDirector()->replaceScene(CCTransitionFade::create(.3f,PlayLayer::scene(local.level,false)));return;}
+    if(auto local=MainLevelLauncher::cached(level);local){playMainLevel(local.level,level);return;}
     m_launching = true;
     showDownloadOverlay();
     m_downloadRequest.spawn("GeoBR - baixar main level", MainLevelLauncher::download(level), [this, level](auto response) {
@@ -180,9 +198,7 @@ void GeoBRMainLevelsLayer::onOpenLevel(CCObject*) {
             FLAlertLayer::create("Falha ao abrir level", imported.error, "OK")->show();
             return;
         }
-        CCDirector::sharedDirector()->replaceScene(
-            CCTransitionFade::create(.45f, PlayLayer::scene(imported.level, false))
-        );
+        playMainLevel(imported.level, level);
     });
 }
 

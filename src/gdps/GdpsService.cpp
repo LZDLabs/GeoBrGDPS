@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 #include "GdpsService.hpp"
 #include "../config/GeoBRConfig.hpp"
 #include "../models/JsonModelUtils.hpp"
@@ -144,7 +145,7 @@ void linkProfileAfterLogin() {
         linkRequest().post("session", body, [](Result r) {
             if (!r.ok) {
                 log::warn("GeoBR GDPS: profile link failed: {}", r.error);
-                Notification::create("Perfil GeoBR: " + r.error, NotificationIcon::Warning, 3.f)->show();
+                geobr::toast("Perfil GeoBR: " + r.error, NotificationIcon::Warning, 3.f);
                 return;
             }
             if (jsonutil::boolOr(r.value, "needs_new_profile", false)) {
@@ -163,9 +164,9 @@ void linkProfileAfterLogin() {
                     saved.setSavedValue("cloud-guest-refresh-token", CloudService::refreshToken());
                 CloudService::adoptSession(refresh, jsonutil::stringOr(r.value, "user_id"));
                 GeoPassService::get()->refresh();
-                Notification::create("Perfil GeoBR da conta carregado", NotificationIcon::Success, 2.f)->show();
+                geobr::toast("Perfil GeoBR da conta carregado", NotificationIcon::Success, 2.f);
             } else if (jsonutil::boolOr(r.value, "linked", false)) {
-                Notification::create("Conta GDPS ligada ao seu perfil GeoBR", NotificationIcon::Success, 2.f)->show();
+                geobr::toast("Conta GDPS ligada ao seu perfil GeoBR", NotificationIcon::Success, 2.f);
             }
         });
     });

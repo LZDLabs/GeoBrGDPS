@@ -63,15 +63,15 @@ void start() {
     s_pinger->tick(0);
 }
 
-void decorate(ProfilePage* page, GJUserScore* score) {
-    if (!page || !score || score->m_accountID <= 0 || !s_pinger) return;
-    int account = score->m_accountID;
+void decorate(ProfilePage* page, int account, CCLabelBMFont* nameLabel) {
+    if (!page || !nameLabel || account <= 0 || !s_pinger) return;
+    Ref<CCLabelBMFont> keepLabel = nameLabel;
     auto ids = matjson::Value::array();
     ids.push(account);
     Ref<ProfilePage> keep = page;
-    s_pinger->read.rpc("geobr_presence_get", matjson::makeObject({{"p_accounts", ids}}), [keep, account](auto r) {
+    s_pinger->read.rpc("geobr_presence_get", matjson::makeObject({{"p_accounts", ids}}), [keep, keepLabel, account](auto r) {
         auto page = keep.data();
-        if (!r.success || !page->getParent() || !page->m_usernameLabel || !r.value.isArray()) return;
+        if (!r.success || !page->getParent() || !keepLabel->getParent() || !r.value.isArray()) return;
         auto rows = r.value.asArray().unwrap();
         if (rows.empty()) return;
         auto const& row = rows[0];
@@ -85,7 +85,7 @@ void decorate(ProfilePage* page, GJUserScore* score) {
         auto visible = jsonutil::stringOr(row, "visibility");
         if (!visible.empty()) text += visible == "none" ? " (so voce ve)" : visible == "friends" ? " (amigos veem)" : "";
 
-        auto label = page->m_usernameLabel;
+        auto label = keepLabel.data();
         auto parent = label->getParent();
         if (!parent) return;
         if (auto old = parent->getChildByID("geobr-presence")) old->removeFromParent();

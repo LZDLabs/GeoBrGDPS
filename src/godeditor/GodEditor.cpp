@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 #include "GodEditor.hpp"
 #include "../arrow/ArrowPortal.hpp"
 #include "../ui/GeoBRVisuals.hpp"
@@ -173,7 +174,7 @@ private:
         int id = 0;
         auto parsed = std::from_chars(text.data(), text.data() + text.size(), id);
         if (text.empty() || parsed.ec != std::errc{} || !objectExists(id)) {
-            Notification::create("ID de objeto invalido", NotificationIcon::Warning, 1.5f)->show();
+            geobr::toast("ID de objeto invalido", NotificationIcon::Warning, 1.5f);
             return;
         }
         if (m_pick) m_pick(id);
@@ -536,12 +537,12 @@ private:
         auto play = m_play.lock();
         if (!play || !play->m_level) return;
         if (m_placed.empty() && m_colors.empty()) {
-            Notification::create("Nada novo para salvar", NotificationIcon::Info, 1.5f)->show();
+            geobr::toast("Nada novo para salvar", NotificationIcon::Info, 1.5f);
             return;
         }
         std::string raw = ZipUtils::decompressString(play->m_level->m_levelString, false, 0);
         if (raw.empty()) {
-            Notification::create("Nao foi possivel ler o level", NotificationIcon::Error, 2.f)->show();
+            geobr::toast("Nao foi possivel ler o level", NotificationIcon::Error, 2.f);
             return;
         }
         if (raw.back() != ';') raw += ';';
@@ -554,7 +555,7 @@ private:
         }
         play->m_level->m_levelString = ZipUtils::compressString(raw, false, 0, 6);
         LocalLevelManager::sharedState()->save(false);
-        Notification::create(fmt::format("Salvo: {} objeto(s), {} cor(es)", m_placed.size(), m_colors.size()), NotificationIcon::Success, 2.f)->show();
+        geobr::toast(fmt::format("Salvo: {} objeto(s), {} cor(es)", m_placed.size(), m_colors.size()), NotificationIcon::Success, 2.f);
         m_placed.clear();
         m_colors.clear();
         m_dirty = false;

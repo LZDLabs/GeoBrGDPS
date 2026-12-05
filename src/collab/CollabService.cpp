@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 #include "CollabService.hpp"
 #include "CollabMerge.hpp"
 #include "../models/JsonModelUtils.hpp"
@@ -222,10 +223,10 @@ void CollabService::publish(std::string const& room, int levelID) {
     m_publish.rpc("geobr_collab_publish", matjson::makeObject({{"p_room", room}, {"p_level_id", levelID}}), [this, levelID](auto r) {
         if (r.success) {
             m_published.insert(levelID);
-            Notification::create("Collab publicado: os creditos aparecem no level", NotificationIcon::Success, 3.f)->show();
+            geobr::toast("Collab publicado: os creditos aparecem no level", NotificationIcon::Success, 3.f);
         }
         else {
-            Notification::create(r.error, NotificationIcon::Warning, 3.f)->show();
+            geobr::toast(r.error, NotificationIcon::Warning, 3.f);
         }
     });
 }

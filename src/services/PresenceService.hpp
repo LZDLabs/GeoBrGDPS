@@ -16,6 +16,6 @@ void start();
 std::string visibility();
 
 /** Adds / refreshes the status dot next to the profile's name. */
-void decorate(ProfilePage* page, GJUserScore* score);
+void decorate(ProfilePage* page, int account, cocos2d::CCLabelBMFont* nameLabel);
 
 } // namespace geobr::presence

@@ -8,6 +8,7 @@
 #include "../services/PresenceService.hpp"
 #include "GdpsService.hpp"
 #include "../compat/LayoutGuard.hpp"
+#include "../ui/MissionsPopup.hpp"
 #include "../services/UpdateService.hpp"
 #include "../ui/GdpsPopups.hpp"
 #include "../ui/UIHelpers.hpp"
@@ -60,6 +61,7 @@ class $modify(GeoBRServerMenu, MenuLayer) {
         update::repairStaleBinary(geobr::ClientVersion);
         update::checkOnce();
         geobr::compat::noticeIfMismatched();
+        if (gdps::enabled()) MissionsPopup::remindOnce();
         if (!gdps::coreInstalled()) return true;
         bool on = gdps::enabled();
         auto button = smallButton(on ? "GDPS" : "Oficial", on ? "GJ_button_01.png" : "GJ_button_04.png", this,
@@ -74,10 +76,19 @@ class $modify(GeoBRServerMenu, MenuLayer) {
     }
 };
 
+// Member-free (node tree + GD functions), so they also work on GD builds whose
+// member offsets differ from the bindings (see compat/LayoutGuard).
 class $modify(GeoBRGdpsLevelInfo, LevelInfoLayer) {
+    struct Fields { int levelID = 0; std::string levelName; };
+    static void onModify(auto& self) { compat::markSafe(self); }
+
     bool init(GJGameLevel* level, bool challenge) {
         if (!LevelInfoLayer::init(level, challenge)) return false;
-        if (!gdps::loggedIn() || !level || level->m_levelID.value() <= 0) return true;
+        int id = compat::levelID(level);
+        if (!gdps::loggedIn() || id <= 0) return true;
+        m_fields->levelID = id;
+        auto win = CCDirector::sharedDirector()->getWinSize();
+        if (auto title = compat::topLabel(this, win.width / 2.f)) m_fields->levelName = title->getString();
         auto add = [self = WeakRef<LevelInfoLayer>(this)] {
             auto layer = self.lock();
             if (!layer || !gdps::can("admin.panel") || layer->getChildByIDRecursive("geobr-gdps-level-mod")) return;
@@ -90,23 +101,36 @@ class $modify(GeoBRGdpsLevelInfo, LevelInfoLayer) {
         return true;
     }
     void onGeoBRMod(CCObject*) {
-        if (!m_level) return;
-        if (auto p = LevelModPopup::create(m_level->m_levelID.value(), m_level->m_levelName)) p->show();
+        if (m_fields->levelID <= 0) return;
+        auto name = m_fields->levelName.empty() ? fmt::format("Level {}", m_fields->levelID) : m_fields->levelName;
+        if (auto p = LevelModPopup::create(m_fields->levelID, name)) p->show();
     }
 };
 
 class $modify(GeoBRGdpsProfile, ProfilePage) {
+    struct Fields { int accountID = 0; std::string userName; };
+    static void onModify(auto& self) { compat::markSafe(self); }
+
+    bool init(int accountID, bool ownProfile) {
+        m_fields->accountID = accountID;
+        return ProfilePage::init(accountID, ownProfile);
+    }
     void loadPageFromUserInfo(GJUserScore* score) {
         ProfilePage::loadPageFromUserInfo(score);
-        presence::decorate(this, score);
-        if (!gdps::loggedIn() || !score || score->m_accountID <= 0 || score->m_accountID == gdps::accountID()) return;
-        if (!gdps::can("admin.panel") || m_mainLayer->getChildByIDRecursive("geobr-gdps-user-mod")) return;
-        auto button = smallButton("Mod", "GJ_button_06.png", this, menu_selector(GeoBRGdpsProfile::onGeoBRMod), "geobr-gdps-user-mod");
+        int account = m_fields->accountID;
+        auto main = compat::layoutMatches() ? m_mainLayer : compat::alertMainLayer(this);
+        if (!main) return;
         auto win = CCDirector::sharedDirector()->getWinSize();
-        place(m_mainLayer, {"left-menu"}, button, m_mainLayer, {win.width / 2.f - 190.f, win.height / 2.f - 118.f}, "geobr-gdps-user-mod-menu");
+        auto nameLabel = compat::layoutMatches() && m_usernameLabel ? m_usernameLabel : compat::topLabel(main, main->convertToNodeSpace({win.width / 2.f, 0}).x);
+        if (nameLabel) m_fields->userName = nameLabel->getString();
+        presence::decorate(this, account, nameLabel);
+        if (!gdps::loggedIn() || account <= 0 || account == gdps::accountID()) return;
+        if (!gdps::can("admin.panel") || main->getChildByIDRecursive("geobr-gdps-user-mod")) return;
+        auto button = smallButton("Mod", "GJ_button_06.png", this, menu_selector(GeoBRGdpsProfile::onGeoBRMod), "geobr-gdps-user-mod");
+        place(main, {"left-menu"}, button, main, main->convertToNodeSpace({win.width / 2.f - 190.f, win.height / 2.f - 118.f}), "geobr-gdps-user-mod-menu");
     }
     void onGeoBRMod(CCObject*) {
-        if (!m_score) return;
-        if (auto p = UserModPopup::create(m_score->m_accountID, m_score->m_userName)) p->show();
+        if (m_fields->accountID <= 0) return;
+        if (auto p = UserModPopup::create(m_fields->accountID, m_fields->userName)) p->show();
     }
 };

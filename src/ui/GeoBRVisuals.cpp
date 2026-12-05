@@ -14,8 +14,7 @@ using namespace geode::prelude;
 namespace geobr::visual {
 void fitPopup(CCNode* layer,CCSize design){auto win=CCDirector::sharedDirector()->getWinSize();float factor=Mod::get()->getSettingValue<int64_t>("ui-density")==0?.78f:.88f;layer->setScale(std::min({1.f,win.width*.90f/design.width,win.height*factor/design.height}));}
 bool hasThemeArt(std::string const& s){
- static const std::array<std::string_view,14> Styles{"fire","ice","forest","cosmos","neon","gold","aurora","eclipse","royal","astral",
-  "natal_noite","natal_floresta","natal_bengala","natal_lareira"};
+ static const std::array<std::string_view,19> Styles{"fire","ice","forest","cosmos","neon","gold","aurora","eclipse","royal","astral","brasil","sunset","oceano","sakura","vulcao","matrix","tempestade","galaxia","prisma"};
  return std::ranges::find(Styles,s)!=Styles.end();
 }
 void stylePopup(CCNode* mainLayer,CCNode* nativeBackground,CCSize size,ccColor3B color){
@@ -31,6 +30,16 @@ void stylePopup(CCNode* mainLayer,CCNode* nativeBackground,CCSize size,ccColor3B
  gradient->setContentSize({size.width-8,size.height-8});gradient->setPosition({4,4});frame->addChild(gradient,-5);
 }
 Palette palette(std::string const& s){
+ if(s=="brasil")return {{0,120,60},{2,40,20},{255,220,40}};
+ if(s=="sunset")return {{150,60,110},{30,10,40},{255,200,120}};
+ if(s=="oceano")return {{20,110,170},{4,26,54},{150,230,255}};
+ if(s=="sakura")return {{190,110,150},{40,16,46},{255,200,225}};
+ if(s=="vulcao")return {{140,40,20},{20,6,6},{255,150,60}};
+ if(s=="matrix")return {{10,90,40},{0,12,4},{120,255,150}};
+ if(s=="tempestade")return {{60,72,100},{8,10,16},{190,210,255}};
+ if(s=="galaxia")return {{60,20,110},{8,4,24},{210,170,255}};
+ if(s=="prisma")return {{40,24,80},{10,6,26},{255,200,255}};
+
  // GeoBR Natal 2026 profile themes.
  if(s=="natal_noite")return {{52,40,96},{12,18,50},{255,224,120}};
  if(s=="natal_floresta")return {{14,92,70},{8,30,40},{150,255,200}};
@@ -131,7 +140,7 @@ CCNode* tile(char const* texture,std::string const& label,float size){
 }
 CCNode* rewardIcon(matjson::Value const& item,float size){
  CCNode* icon=nullptr;auto kind=jsonutil::stringOr(item,"kind");
- if(kind=="crate")icon=CCSprite::create(Mod::get()->expandSpriteName(fmt::format("geobr-crate-{}.png",std::clamp<int>(jsonutil::integerOr(item,"crate_rarity",1),1,6))).data());
+ if(kind=="crate"){auto ck=jsonutil::stringOr(item,"crate_kind","normal");icon=CCSprite::create(Mod::get()->expandSpriteName(ck=="aventureiro"||ck=="prisma"?fmt::format("geobr-crate-{}.png",ck):fmt::format("geobr-crate-{}.png",std::clamp<int>(jsonutil::integerOr(item,"crate_rarity",1),1,6))).data());}
  else if(kind=="theme")icon=theme({size,size},jsonutil::stringOr(item,"style",ui::slice(jsonutil::stringOr(item,"item_id"),6)));
  else if(kind=="arrow"){auto look=arrow::ArrowSettings::localAppearance();look.skin=arrow::skinFromItem(jsonutil::stringOr(item,"item_id"));if(look.skin>0){auto a=arrow::ArrowIcon::create(look);a->setRotation(-45.f);icon=a;}}
  else if(kind=="title")icon=ui::makeLabel("Aa","bigFont.fnt",.5f,{255,223,117});

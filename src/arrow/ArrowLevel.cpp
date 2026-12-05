@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 #include "ArrowPlayer.hpp"
 #include "ArrowSkins.hpp"
 
@@ -218,7 +219,7 @@ class $modify(GeoBRArrowSettingsLayer, LevelSettingsLayer) {
         setStartsWithArrow(m_settingsObject, enable);
         refreshArrowToggle();
         if (enable) {
-            Notification::create("Inicio no Arrow (portal marrom)", NotificationIcon::Success, 1.5f)->show();
+            geobr::toast("Inicio no Arrow (portal marrom)", NotificationIcon::Success, 1.5f);
         }
     }
 

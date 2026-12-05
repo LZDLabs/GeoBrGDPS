@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 #include "CollabLive.hpp"
 #include "../models/JsonModelUtils.hpp"
 #include "../services/CloudService.hpp"
@@ -999,7 +1000,7 @@ public:
                 // The copies saved in the room go too (host and ADMs).
                 if (!room.empty() && roomRank(room) >= 2)
                     self->m_clean.rpc("geobr_collab_clean", matjson::makeObject({{"p_room", room}, {"p_what", "yellow"}}), [](auto) {});
-                Notification::create(fmt::format("{} portais amarelos apagados", removed), NotificationIcon::Success, 2.f)->show();
+                geobr::toast(fmt::format("{} portais amarelos apagados", removed), NotificationIcon::Success, 2.f);
                 self->m_count = SIZE_MAX;
                 self->check(0);
             });

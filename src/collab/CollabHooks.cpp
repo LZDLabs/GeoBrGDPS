@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 // RC9 collab editor: the hooks into GD's own screens. Every addition is a
 // separate menu with a geobr-* ID; nothing native is moved, hidden or
 // re-laid-out, so GD and other mods keep their layouts.
@@ -219,11 +220,11 @@ class $modify(GeoBRCollabPause, EditorPauseLayer) {
     static void saveRoom(std::string const& room, std::string const& level) {
         if (room.empty()) return;
         if (!geobr::collab::canSaveRoom(room)) {
-            Notification::create("Collab: so o host e os ADMs salvam o level. Suas edicoes ja estao na sala.", NotificationIcon::Info, 3.f)->show();
+            geobr::toast("Collab: so o host e os ADMs salvam o level. Suas edicoes ja estao na sala.", NotificationIcon::Info, 3.f);
             return;
         }
         CollabService::get()->saveSnapshot(room, level, [](bool ok, std::string message) {
-            Notification::create(ok ? "Collab: level da sala salvo" : message, ok ? NotificationIcon::Success : NotificationIcon::Warning, 2.f)->show();
+            geobr::toast(ok ? "Collab: level da sala salvo" : message, ok ? NotificationIcon::Success : NotificationIcon::Warning, 2.f);
         });
     }
     std::pair<std::string, std::string> roomState() {

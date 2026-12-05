@@ -1,3 +1,4 @@
+#include "Toast.hpp"
 #include "CollabPopup.hpp"
 #include "GdpsPopups.hpp"
 #include "GeoBRVisuals.hpp"
@@ -305,7 +306,7 @@ void CollabPopup::onCopy(CCObject*) {
     auto code = jsonutil::stringOr(m_selected, "code");
     if (code.empty()) return;
     utils::clipboard::write(code);
-    Notification::create("Codigo copiado", NotificationIcon::Success, 1.5f)->show();
+    geobr::toast("Codigo copiado", NotificationIcon::Success, 1.5f);
 }
 
 void CollabPopup::onOpen(CCObject*) {
@@ -317,7 +318,7 @@ void CollabPopup::onOpen(CCObject*) {
         if (self) self->m_busy = false;
         if (!level) {
             if (self) setStatus(self->m_status, error);
-            else Notification::create(error, NotificationIcon::Error, 2.f)->show();
+            else geobr::toast(error, NotificationIcon::Error, 2.f);
             return;
         }
         // GD's own page for the level: Edit, Play and the usual options.

@@ -1,3 +1,4 @@
+#include "Toast.hpp"
 #include "TierShopPopup.hpp"
 #include "ProfilePreviewPopup.hpp"
 #include "GeoBRVisuals.hpp"
@@ -113,7 +114,7 @@ void TierShopPopup::retryOrder(){
   if(ok||rejected)savePending(matjson::Value(nullptr));
   if(!ok&&!rejected)r.error="Compra pendente. Toque Atualizar para conferir.";
   finish(std::move(r));
-  if(ok){m_status->setString("Compra concluida!");Notification::create("Compra concluida!",NotificationIcon::Success)->show();}
+  if(ok){m_status->setString("Compra concluida!");geobr::toast("Compra concluida!",NotificationIcon::Success);}
  });
 }
 }

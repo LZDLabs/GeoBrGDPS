@@ -1,5 +1,4 @@
 #include "compat/LayoutGuard.hpp"
-#include "natal/NatalService.hpp"
 #include "services/PresenceService.hpp"
 #include "ui/GeoBRHubLayer.hpp"
 #include "services/AccessService.hpp"
@@ -23,7 +22,6 @@ $on_mod(Loaded){
  }
  geobr::compat::protectMismatchedLayout();
  geobr::registerGeoBRRobotPack();
- geobr::natal::applyTexturePack();
 }
 class $modify(GeoBRMenuLayer,MenuLayer){
  bool init(){

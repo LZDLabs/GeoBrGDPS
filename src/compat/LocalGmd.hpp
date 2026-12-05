@@ -3,6 +3,7 @@
 // .gmd calls GeoBR makes (plain .gmd only) are done here with GD's own
 // DS_Dictionary, the same coder the game uses for its save files.
 #include <Geode/Geode.hpp>
+#include "LayoutGuard.hpp"
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -35,6 +36,7 @@ inline geode::Result<GJGameLevel*> importGmdAsLevel(std::filesystem::path const&
     dict->stepIntoSubDictWithKey("root");
     auto level = GJGameLevel::create();
     level->dataLoaded(dict.get());
+    if (!geobr::compat::levelLayoutMatches()) return geode::Ok(level);
     level->m_isEditable = true;
     level->m_levelType = GJLevelType::Editor;
     level->m_stars = 0;

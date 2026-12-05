@@ -1,4 +1,5 @@
 #pragma once
+#include <vector>
 #include <Geode/Geode.hpp>
 #include <Geode/ui/ScrollLayer.hpp>
 #include <string>
@@ -54,6 +55,8 @@ Frame* makePanel(cocos2d::CCSize, cocos2d::ccColor3B = {20, 45, 84}, GLubyte = 2
 CCMenuItemSpriteExtra* makeTextButton(std::string const&, int, char const*, cocos2d::CCObject*, cocos2d::SEL_MenuHandler, float = .45f, float = 28.f);
 cocos2d::ccColor3B buttonColor(char const* bg);
 void clearScroll(geode::ScrollLayer*);
+// Places `node` (already a child) at the first candidate where it covers no visible label, sprite or button under `space`.
+bool placeFree(cocos2d::CCNode* node, cocos2d::CCNode* space, std::vector<cocos2d::CCPoint> const& candidates);
 // Geode 6 anchors ScrollLayer at its centre; GeoBR places lists by the corner.
 geode::ScrollLayer* makeScroll(cocos2d::CCSize size, bool wheel = true, bool vertical = true);
 std::string compactNumber(std::int64_t);

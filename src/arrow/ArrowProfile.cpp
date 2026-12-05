@@ -86,7 +86,7 @@ class $modify(GeoBRArrowProfile, ProfilePage) {
 
         auto icon = ArrowIcon::create(profileAppearance());
         if (!icon) return;
-        icon->setScale(.95f);
+        icon->setScale(.82f);
         auto holder = CCNode::create();
         holder->setContentSize({34.f, 34.f});
         icon->setPosition({17.f, 17.f});
@@ -101,8 +101,30 @@ class $modify(GeoBRArrowProfile, ProfilePage) {
         auto row = iconRow(m_mainLayer);
         CCPoint world;
         if (!row.empty()) {
-            float spacing = row.size() > 1 ? (row.back().x - row.front().x) / (row.size() - 1) : 32.f;
-            world = row.back() + CCPoint{std::clamp(spacing, 24.f, 44.f), 0.f};
+            // Fit the Arrow inside GD's icon box: the row is spread again for one more icon.
+            size_t n = row.size();
+            float spacing = n > 1 ? (row.back().x - row.front().x) / (n - 1) : 32.f;
+            float first = row.front().x - spacing * .25f, step = (row.back().x - row.front().x + spacing * .5f) / float(n);
+            std::vector<CCNode*> nodes;
+            collectIcons(m_mainLayer, nodes);
+            bool shifted = std::ranges::any_of(nodes, [](CCNode* n) { return n->getUserObject("geobr-arrow-shift") != nullptr; });
+            if (shifted) { first = row.front().x; step = spacing; nodes.clear(); }
+            for (auto node : nodes) {
+                auto parent = node->getParent();
+                if (!parent) continue;
+                auto w = parent->convertToWorldSpace(node->getPosition());
+                if (std::abs(w.y - row.front().y) > 6.f) continue;
+                auto it = std::ranges::find_if(row, [&](CCPoint p) { return std::abs(p.x - w.x) < 1.f; });
+                if (it == row.end()) continue;
+                CCNode* mover = typeinfo_cast<CCMenuItem*>(parent) ? parent : node;
+                auto moverParent = mover->getParent();
+                if (!moverParent) continue;
+                float dx = first + step * float(it - row.begin()) - w.x;
+                auto from = moverParent->convertToWorldSpace(mover->getPosition());
+                mover->setPosition(moverParent->convertToNodeSpace(from + CCPoint{dx, 0}));
+                node->setUserObject("geobr-arrow-shift", CCBool::create(true));
+            }
+            world = CCPoint{first + step * float(n), row.front().y};
         }
         else if (m_usernameLabel && m_usernameLabel->getParent()) {
             world = m_usernameLabel->getParent()->convertToWorldSpace(m_usernameLabel->getPosition()) + CCPoint{0.f, -62.f};

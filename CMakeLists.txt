@@ -19,6 +19,12 @@ add_library(${PROJECT_NAME} SHARED
     src/ui/ProfilePreviewPopup.cpp
     src/ui/ExtrasPopup.cpp
     src/main.cpp
+    src/ui/Toast.cpp
+    src/profile/Cosmetics.cpp
+    src/profile/CosmeticsService.cpp
+    src/ui/StylePopup.cpp
+    src/ui/MissionsPopup.cpp
+    src/hooks/MainLevelPlayHook.cpp
     src/compat/LayoutGuard.cpp
     src/compat/ThunkStubs.cpp
     src/ui/ProgressionPopup.cpp
@@ -36,11 +42,6 @@ add_library(${PROJECT_NAME} SHARED
     src/services/GeoPassService.cpp
     src/services/PresenceService.cpp
     src/hooks/LevelTransferHook.cpp
-    src/natal/NatalService.cpp
-    src/natal/NatalHub.cpp
-    src/natal/NatalHooks.cpp
-    src/natal/NatalSpectate.cpp
-    src/natal/NatalTheme.cpp
     src/ui/GeoPassPopup.cpp
     src/ui/GeoBRVisuals.cpp
     src/ui/TierShopPopup.cpp

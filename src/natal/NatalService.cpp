@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 #include "NatalService.hpp"
 #include "../gdps/GdpsService.hpp"
 #include "../models/JsonModelUtils.hpp"
@@ -257,7 +258,7 @@ int s_fired = 0;   // bits: 1 = 1 h, 2 = 5 min, 4 = 1 min
 double steadyNow() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
 void notify(std::string const& text, NotificationIcon icon = NotificationIcon::Info) {
-    Notification::create(text, icon, 4.f)->show();
+    geobr::toast(text, icon, 4.f);
 }
 
 // Forbidden mods this game has on (from the battle's BattleGuard list).

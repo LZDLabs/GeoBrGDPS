@@ -1,3 +1,5 @@
+#include "../ui/Toast.hpp"
+#include "../profile/CosmeticsService.hpp"
 #include "ArrowSkins.hpp"
 
 #include "../models/JsonModelUtils.hpp"
@@ -40,6 +42,7 @@ int skinFromItem(std::string const& id) {
 bool isOwned(int skin) {
     auto const& info = skinInfo(skin);
     if (info.source == SkinSource::Free) return true;
+    if (skin >= 17) return CosmeticsService::get()->owns(itemID(skin));
     auto shop = GeoPassService::get()->state().get("shop");
     if (!shop || !shop.unwrap().isArray()) return false;
     auto id = itemID(skin);
@@ -53,7 +56,7 @@ std::string unlockHint(int skin) {
     static constexpr char const* Crates[] = {"Comum", "Incomum", "Rara", "Epica", "Lendaria", "Mitica"};
     auto const& info = skinInfo(skin);
     switch (info.source) {
-        case SkinSource::Shop: return fmt::format("Loja GeoBR: {} Tokens", info.value);
+        case SkinSource::Shop: return skin >= 17 ? fmt::format("Estilo GeoBR: {} Tokens", info.value) : fmt::format("Loja GeoBR: {} Tokens", info.value);
         case SkinSource::Pass: return fmt::format("GeoPass: etapa bonus {}", info.value);
         case SkinSource::Crate: return fmt::format("Exclusiva da Caixa {}", Crates[std::clamp(info.value, 1, 6) - 1]);
         default: return "Gratis";
@@ -73,6 +76,9 @@ void ArrowSettings::equip(int skin) {
     int previous = ArrowSettings::skin();
     skin = clampSkin(skin);
     setSkin(skin);
+    // 1.18: skins 17+ are style items; the profile keeps the old field at 1-16.
+    if (skin >= 17) { CosmeticsService::get()->equip(itemID(skin), {}); return; }
+    if (previous >= 17) CosmeticsService::get()->unequip("arrow", {});
     auto look = localAppearance();
     request.rpc("geobr_profile_arrow", matjson::makeObject({{"p_skin", skin}, {"p_glow", look.glowEnabled}}),
         [skin, previous](geobr::ApiJsonResult result) {
@@ -80,7 +86,7 @@ void ArrowSettings::equip(int skin) {
             // The server is the authority on ownership; undo a rejected equip.
             if (result.httpStatus >= 400 && result.httpStatus < 500 && result.httpStatus != 401 && result.httpStatus != 429) {
                 if (ArrowSettings::skin() == skin) ArrowSettings::setSkin(previous);
-                Notification::create(result.error, NotificationIcon::Warning, 3.f)->show();
+                geobr::toast(result.error, NotificationIcon::Warning, 3.f);
             }
             else {
                 log::warn("GeoBR Arrow: skin nao sincronizada ({})", result.error);

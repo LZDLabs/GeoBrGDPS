@@ -1,3 +1,4 @@
+#include "Toast.hpp"
 #include "SocialPopups.hpp"
 #include "CollabRoomPopup.hpp"
 #include "DirectMessagesPopup.hpp"
@@ -302,8 +303,8 @@ void MembersPopup::onToggleAdmin(CCObject* s) {
         [weak, admin](auto r) {
             auto self = weak.lock();
             if (!self) return;
-            Notification::create(r.success ? (admin ? "ADM removido" : "Agora e ADM: pode salvar e publicar") : r.error,
-                r.success ? NotificationIcon::Success : NotificationIcon::Warning, 2.f)->show();
+            geobr::toast(r.success ? (admin ? "ADM removido" : "Agora e ADM: pode salvar e publicar") : r.error,
+                r.success ? NotificationIcon::Success : NotificationIcon::Warning, 2.f);
             if (r.success) self->fetch();
         });
 }

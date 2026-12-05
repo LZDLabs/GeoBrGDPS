@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 #include "UpdateService.hpp"
 #include "../utils/Sha256.hpp"
 
@@ -125,7 +126,7 @@ void finish(int installed, std::string error) {
 void install(std::shared_ptr<std::vector<Package>> list, size_t index, int installed) {
     if (index >= list->size()) { finish(installed, {}); return; }
     auto const& pkg = (*list)[index];
-    Notification::create(fmt::format("Baixando {} {}...", pkg.name, pkg.version), NotificationIcon::Loading, 2.f)->show();
+    geobr::toast(fmt::format("Baixando {} {}...", pkg.name, pkg.version), NotificationIcon::Loading, 2.f);
     s_download.spawn("GeoBR - atualizacao", request(300).get(pkg.url), [list, index, installed](web::WebResponse response) {
         auto const& pkg = (*list)[index];
         if (!response.ok()) { finish(installed, fmt::format("{}: download falhou (HTTP {})", pkg.name, response.code())); return; }

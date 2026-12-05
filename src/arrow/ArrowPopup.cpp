@@ -12,7 +12,7 @@ using namespace geode::prelude;
 namespace geobr::arrow {
 namespace {
 
-constexpr CCSize PopupSize {470.f, 300.f};
+constexpr CCSize PopupSize {540.f, 300.f};
 constexpr CCSize DemoSize {196.f, 128.f};
 
 char const* glowModeLabel(GlowMode mode) {
@@ -149,7 +149,7 @@ void ArrowPopup::buildCards() {
     menu->setPosition({0, 0});
     m_cards->addChild(menu);
     // 4 x 4 grid: free, shop, pass and crate-exclusive skins.
-    constexpr float CellW = 50.f, CellH = 44.f;
+    constexpr float CellW = 34.f, CellH = 44.f;
     constexpr CCPoint Origin {262.f, 238.f};
     for (size_t i = 0; i < Skins.size(); ++i) {
         auto const& skin = Skins[i];
@@ -182,12 +182,12 @@ void ArrowPopup::buildCards() {
         }
         auto button = ui::Button::create(card, this, menu_selector(ArrowPopup::onSkin));
         button->setTag(skin.id);
-        button->setPosition(Origin + CCPoint{(i % 4) * CellW, -static_cast<float>(i / 4) * CellH});
+        button->setPosition(Origin + CCPoint{(i % 8) * CellW, -static_cast<float>(i / 8) * CellH});
         button->setEnabled(m_editable || selected);
         menu->addChild(button);
     }
     auto name = ui::makeLabel(fmt::format("{} | {}", skinInfo(m_look.skin).name, unlockHint(m_look.skin)), "bigFont.fnt", .26f, ui::palette::TextGold);
-    name->setPosition({Origin.x + CellW * 1.5f, Origin.y - CellH * 4 + 14.f});
+    name->setPosition({Origin.x + CellW * 3.5f, Origin.y - CellH * 4 + 14.f});
     name->limitLabelWidth(210.f, .26f, .15f);
     m_cards->addChild(name);
 }

@@ -100,20 +100,28 @@ void ProgressionPopup::render(){
    if(!rows.empty()){auto first=rows.front();bool ready=jsonutil::boolOr(first,"ready");auto b=ui::makeTextButton(ready?"Resgatar Level Up":"Ganhe XP nas missoes",246,ready?"GJ_button_01.png":"GJ_button_04.png",this,menu_selector(ProgressionPopup::onClaim),.32f,29);b->setTag(jsonutil::integerOr(first,"level"));b->setPosition({275,35});b->setEnabled(ready&&!m_busy);menu->addChild(b);}
   }
  }else{
-  auto boxes=field(m_state,"crates");auto list=boxes.isArray()?boxes.asArray().unwrap():std::vector<matjson::Value>{};m_crates.assign(6,"");
-  for(int i=0;i<6;++i){int count=0;for(auto const& c:list)if(jsonutil::integerOr(c,"rarity")==i+1){++count;if(m_crates[i].empty())m_crates[i]=jsonutil::stringOr(c,"id");}
-   float x=110.f+(i%3)*165,y=204.f-(i/3)*103;
-   auto bg=ui::makePanel({153,96},i>=4?ccColor3B{73,43,67}:ccColor3B{35,34,64},255);bg->setPosition({x,y});m_view->addChild(bg);
-   text(m_view,fmt::format("{}  x{}",rarityNames[i],count),{x,y+36},.28f,140,{255,232,157});
-   text(m_view,fmt::format("{} itens",(i==5?10:i+4)),{x+53,y+16},.19f,43,{193,223,246});
-   auto icon=visual::rewardIcon(matjson::makeObject({{"kind","crate"},{"crate_rarity",i+1}}),53);icon->setPosition({x,y+1});m_view->addChild(icon,2);
-   auto b=ui::makeTextButton(count?"Abrir":"Sem caixas",119,count?"GJ_button_01.png":"GJ_button_04.png",this,menu_selector(ProgressionPopup::onOpen),.27f,22);b->setTag(i);b->setPosition({x,y-33});b->setEnabled(count&&!m_busy);menu->addChild(b);
+  auto boxes=field(m_state,"crates");auto list=boxes.isArray()?boxes.asArray().unwrap():std::vector<matjson::Value>{};
+  // 6 rarities of normal crates + the exclusive Aventureiro and Prisma.
+  struct Slot{const char* kind;int rarity;const char* name;int items;};
+  const Slot slots[]={{"normal",1,rarityNames[0],4},{"normal",2,rarityNames[1],5},{"normal",3,rarityNames[2],6},{"normal",4,rarityNames[3],7},
+   {"normal",5,rarityNames[4],8},{"normal",6,rarityNames[5],10},{"aventureiro",4,"Aventureiro",7},{"prisma",6,"Prisma",7}};
+  m_crates.assign(8,"");m_crateRarity.assign(8,1);
+  for(int i=0;i<8;++i){auto const& sl=slots[i];int count=0;m_crateRarity[i]=sl.rarity;
+   for(auto const& c:list){auto kind=jsonutil::stringOr(c,"kind","normal");if(kind==sl.kind&&(kind!="normal"||jsonutil::integerOr(c,"rarity")==sl.rarity)){++count;if(m_crates[i].empty())m_crates[i]=jsonutil::stringOr(c,"id");}}
+   float x=78.f+(i%4)*131,y=204.f-(i/4)*103;bool special=i>=6;
+   auto bg=ui::makePanel({122,96},i==7?ccColor3B{58,36,96}:i==6?ccColor3B{40,58,36}:i>=4?ccColor3B{73,43,67}:ccColor3B{35,34,64},255);bg->setPosition({x,y});m_view->addChild(bg);
+   if(i==7)bg->setBorderColor({255,140,240});
+   text(m_view,fmt::format("{}  x{}",sl.name,count),{x,y+36},.25f,112,special?ccColor3B{160,255,200}:ccColor3B{255,232,157});
+   text(m_view,fmt::format("{} itens",sl.items),{x+42,y+16},.17f,36,{193,223,246});
+   auto icon=visual::rewardIcon(matjson::makeObject({{"kind","crate"},{"crate_rarity",sl.rarity},{"crate_kind",sl.kind}}),48);icon->setPosition({x,y+1});m_view->addChild(icon,2);
+   if(i==7&&count)icon->runAction(CCRepeatForever::create(CCSequence::create(CCEaseSineInOut::create(CCScaleBy::create(.7f,1.08f)),CCEaseSineInOut::create(CCScaleBy::create(.7f,1/1.08f)),nullptr)));
+   auto b=ui::makeTextButton(count?"Abrir":"Sem caixas",100,count?"GJ_button_01.png":"GJ_button_04.png",this,menu_selector(ProgressionPopup::onOpen),.25f,22);b->setTag(i);b->setPosition({x,y-33});b->setEnabled(count&&!m_busy);menu->addChild(b);
   }
   auto info=ui::makeTextButton("Chances e recompensas",215,"GJ_button_04.png",this,menu_selector(ProgressionPopup::onInfo),.28f,24);info->setPosition({275,31});menu->addChild(info);
  }
 }
 void ProgressionPopup::onClaim(CCObject* s){if(m_busy)return;int level=s->getTag();m_busy=true;render();m_request.rpc("geobr_progression",matjson::makeObject({{"p_action","level"},{"p_payload",matjson::makeObject({{"level",level}})}}),[this](auto r){finish(std::move(r));});}
-void ProgressionPopup::onOpen(CCObject* s){int i=s->getTag();if(m_busy||i<0||i>=m_crates.size()||m_crates[i].empty())return;auto id=m_crates[i];m_revealRarity=i+1;m_busy=true;render();m_request.rpc("geobr_open_crate_v4",matjson::makeObject({{"p_id",id}}),[this](auto r){finish(std::move(r));});}
+void ProgressionPopup::onOpen(CCObject* s){int i=s->getTag();if(m_busy||i<0||i>=m_crates.size()||m_crates[i].empty())return;auto id=m_crates[i];m_revealRarity=i<(int)m_crateRarity.size()?m_crateRarity[i]:i+1;m_busy=true;render();m_request.rpc("geobr_open_crate_v4",matjson::makeObject({{"p_id",id}}),[this](auto r){finish(std::move(r));});}
 void ProgressionPopup::onInfo(CCObject*){FLAlertLayer::create(nullptr,"Caixas GeoBR",
  "<cy>Itens por caixa</c>\nComum 4 | Incomum 5 | Rara 6\nEpica 7 | Lendaria 8 | Mitica 10\n\nSempre Tokens e Orbs. Rara+: 1 skin.\nEpica+: 1 titulo ou tema exclusivo.\nMitica: 2 skins + 1 cosmetico exclusivo.\nRepetidos registrados: 100 Tokens.\n\n<cy>Cada slot extra aleatorio</c>\n35% Tokens | 30% Orbs | 15% Skips\n12% skin | 4% titulo | 4% tema exclusivo.\n\n<cy>Drop ao concluir no normal</c>\nEasy 10% | Normal 15% | Hard 20%\nHarder 25% | Insane 35% | Demon 45%\nMinimo 15s. 6 tentativas por dia em fases diferentes.\nRaridade: 60% / 25% / 10% / 4% / 0.9% / 0.1%.","OK",nullptr,390,true,250,.65f)->show();}
 }

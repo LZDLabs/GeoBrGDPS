@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 // "Levar pro GDPS GeoBR": in the normal GD (official servers) your own level
 // gets a button that keeps a copy (.gmd, made by gmd-api) in the mod's save
 // folder, which both servers share. The next time the game opens in the GDPS,
@@ -52,8 +53,8 @@ void importTransfers() {
         ++count;
         last = level->m_levelName;
     }
-    if (count == 1) Notification::create(fmt::format("\"{}\" chegou do GD normal! Veja em Criar.", last), NotificationIcon::Success, 4.f)->show();
-    else if (count > 1) Notification::create(fmt::format("{} levels chegaram do GD normal! Veja em Criar.", count), NotificationIcon::Success, 4.f)->show();
+    if (count == 1) geobr::toast(fmt::format("\"{}\" chegou do GD normal! Veja em Criar.", last), NotificationIcon::Success, 4.f);
+    else if (count > 1) geobr::toast(fmt::format("{} levels chegaram do GD normal! Veja em Criar.", count), NotificationIcon::Success, 4.f);
 }
 
 } // namespace

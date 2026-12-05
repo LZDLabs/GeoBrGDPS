@@ -183,6 +183,41 @@ CCMenuItemSpriteExtra* makeTextButton(std::string const& text, int width, char c
     return Button::create(node, target, cb);
 }
 
+namespace {
+CCRect worldBox(CCNode* n) {
+    auto a = n->convertToWorldSpace({0, 0}), b = n->convertToWorldSpace(n->getContentSize());
+    return {std::min(a.x, b.x), std::min(a.y, b.y), std::abs(b.x - a.x), std::abs(b.y - a.y)};
+}
+void obstacles(CCNode* root, CCNode* skip, float maxArea, std::vector<CCRect>& out, int depth) {
+    if (!root || depth > 7) return;
+    for (auto child : CCArrayExt<CCNode*>(root->getChildren())) {
+        if (child == skip || !child->isVisible() || child->getID().starts_with("geobr-")) continue;
+        bool leaf = typeinfo_cast<CCLabelBMFont*>(child) || typeinfo_cast<CCMenuItem*>(child) || typeinfo_cast<CCSprite*>(child);
+        if (leaf || typeinfo_cast<extension::CCScale9Sprite*>(child)) {
+            auto box = worldBox(child);
+            if (box.size.width > 2 && box.size.height > 2 && box.size.width * box.size.height < maxArea) out.push_back(box);
+            if (leaf) continue;
+        }
+        obstacles(child, skip, maxArea, out, depth + 1);
+    }
+}
+} // namespace
+
+bool placeFree(CCNode* node, CCNode* space, std::vector<CCPoint> const& candidates) {
+    if (!node || !space || candidates.empty()) return false;
+    auto area = worldBox(space);
+    std::vector<CCRect> taken;
+    obstacles(space, node, area.size.width * area.size.height * .12f, taken, 0);
+    for (auto const& at : candidates) {
+        node->setPosition(at);
+        auto mine = worldBox(node);
+        mine.origin += CCPoint{2, 2};
+        mine.size = mine.size - CCSize{4, 4};
+        if (std::none_of(taken.begin(), taken.end(), [&](CCRect const& r) { return r.intersectsRect(mine); })) return true;
+    }
+    return false;
+}
+
 ScrollLayer* makeScroll(CCSize size, bool wheel, bool vertical) {
     auto s = ScrollLayer::create(size, wheel, vertical);
     s->setAnchorPoint({0, 0});

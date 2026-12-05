@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 // GeoBR Natal 2026 in the game (GDPS only: main.cpp turns these hooks off on
 // the official servers): the Christmas look of the menus (snow, lights, snow
 // on the buttons and the ground, Santa hat on the title), the equipped accessory on icons, Candy for event levels and the live
@@ -456,7 +457,7 @@ class $modify(GeoBRNatalPlay, PlayLayer) {
         bool live = f->battleLevel && jsonutil::stringOr(b, "state") == "running" && b.get("level") && b["level"].isObject()
             && jsonutil::integerOr(b["level"], "id") == f->natal;
         if (practice && live) {
-            Notification::create("Modo pratica bloqueado na Batalha Natalina", NotificationIcon::Warning, 2.5f)->show();
+            geobr::toast("Modo pratica bloqueado na Batalha Natalina", NotificationIcon::Warning, 2.5f);
             return;
         }
         PlayLayer::togglePracticeMode(practice);
@@ -569,7 +570,7 @@ class $modify(GeoBRNatalPlay, PlayLayer) {
             if (!why.empty()) {
                 // A warning on the screen, not an error box in the middle of the run.
                 self->showCenter("BattleGuard: desclassificado (" + why + ")", .45f);
-                Notification::create("BattleGuard: " + why, NotificationIcon::Error, 4.f)->show();
+                geobr::toast("BattleGuard: " + why, NotificationIcon::Error, 4.f);
                 return;
             }
             auto const& arena = r.value["arena"];
@@ -923,7 +924,7 @@ class $modify(GeoBRNatalPlay, PlayLayer) {
             if (!r.success) return;
             if (r.value.contains("state")) natal::setState(r.value["state"]);
             auto candy = jsonutil::integerOr(r.value, "candy");
-            if (candy > 0) Notification::create(fmt::format("Natal: +{} Candy!", candy), NotificationIcon::Success, 3.f)->show();
+            if (candy > 0) geobr::toast(fmt::format("Natal: +{} Candy!", candy), NotificationIcon::Success, 3.f);
         });
     }
 
@@ -1031,7 +1032,7 @@ class $modify(GeoBRNatalPlay, PlayLayer) {
             std::string list;
             auto blocked = r.value["blocked"];
             if (blocked.isArray()) for (auto const& m : blocked.asArray().unwrap()) list += " " + m.asString().unwrapOr("");
-            Notification::create("BattleGuard: desative" + list + " (Geode > Mods) e reinicie o jogo", NotificationIcon::Warning, 5.f)->show();
+            geobr::toast("BattleGuard: desative" + list + " (Geode > Mods) e reinicie o jogo", NotificationIcon::Warning, 5.f);
         });
     }
 };

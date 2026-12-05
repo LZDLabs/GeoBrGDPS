@@ -1,3 +1,4 @@
+#include "Toast.hpp"
 #include "CollabRoomPopup.hpp"
 #include "GeoBRVisuals.hpp"
 #include "SocialPopups.hpp"
@@ -243,7 +244,7 @@ void CollabRoomPopup::run(std::string fn, matjson::Value args, std::string done,
         if (r.value.contains("reverted")) text = fmt::format("{}: {} objetos", done, jsonutil::integerOr(r.value, "reverted"));
         if (r.value.contains("removed") && !r.value.contains("objects")) text = fmt::format("{}: {} objetos", done, jsonutil::integerOr(r.value, "removed"));
         if (r.value.contains("code") && r.value["code"].isString()) text = done + ": " + jsonutil::stringOr(r.value, "code");
-        Notification::create(text, NotificationIcon::Success, 2.f)->show();
+        geobr::toast(text, NotificationIcon::Success, 2.f);
         self->setStatus(text);
         if (refetch) self->fetch();
     });
@@ -262,7 +263,7 @@ void CollabRoomPopup::onYellow(CCObject*) {
             size_t here = 0;
             if (auto editor = self->m_editor.lock()) here = collab::deleteLooseYellowPortals(editor->m_editorLayer);
             if (self->rank() >= 2) self->run("geobr_collab_clean", matjson::makeObject({{"p_room", self->m_room}, {"p_what", "yellow"}}), "Portais amarelos apagados da sala");
-            else { Notification::create(fmt::format("{} portais amarelos apagados", here), NotificationIcon::Success, 2.f)->show(); self->fetch(); }
+            else { geobr::toast(fmt::format("{} portais amarelos apagados", here), NotificationIcon::Success, 2.f); self->fetch(); }
         });
 }
 
@@ -289,7 +290,7 @@ void CollabRoomPopup::onReloadAll(CCObject*) {
 
 void CollabRoomPopup::onReloadMe(CCObject*) {
     if (auto editor = m_editor.lock()) collab::reloadRoom(editor);
-    Notification::create("Recarregando a sala...", NotificationIcon::Info, 1.5f)->show();
+    geobr::toast("Recarregando a sala...", NotificationIcon::Info, 1.5f);
     onClose(nullptr);
 }
 
@@ -309,7 +310,7 @@ void CollabRoomPopup::onCopyCode(CCObject*) {
     auto code = jsonutil::stringOr(m_info, "code");
     if (code.empty()) return;
     utils::clipboard::write(code);
-    Notification::create("Codigo copiado: " + code, NotificationIcon::Success, 1.5f)->show();
+    geobr::toast("Codigo copiado: " + code, NotificationIcon::Success, 1.5f);
 }
 
 void CollabRoomPopup::onRestoreSave(CCObject*) {
@@ -426,7 +427,7 @@ void CollabMemberPopup::run(std::string fn, matjson::Value args, std::string don
             ? fmt::format("{}: {} objetos{}", done, jsonutil::integerOr(r.value, "reverted"),
                 jsonutil::integerOr(r.value, "skipped") > 0 ? fmt::format(" ({} mexidos depois por outros)", jsonutil::integerOr(r.value, "skipped")) : "")
             : done;
-        Notification::create(text, NotificationIcon::Success, 2.f)->show();
+        geobr::toast(text, NotificationIcon::Success, 2.f);
         if (self->m_done) self->m_done();
         if (close) self->onClose(nullptr);
         else { self->m_status->setString(text.c_str()); self->m_status->limitLabelWidth(350, .38f, .2f); }

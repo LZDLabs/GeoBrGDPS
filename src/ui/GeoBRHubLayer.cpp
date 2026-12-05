@@ -1,3 +1,5 @@
+#include "MissionsPopup.hpp"
+#include "StylePopup.hpp"
 #include "GeoBRHubLayer.hpp"
 #include "NewsTab.hpp"
 #include "CommunityTab.hpp"
@@ -20,7 +22,7 @@ constexpr CCSize HubSize {530, 330};
 struct Shortcut { char const* label; char const* bg; };
 constexpr Shortcut Shortcuts[] = {
     {"Passe", "GJ_button_05.png"}, {"Levels", "GJ_button_04.png"}, {"Baus", "GJ_button_04.png"},
-    {"DMs", "GJ_button_03.png"}, {"Jogadores", "GJ_button_04.png"}, {"Collab", "GJ_button_02.png"}, {"GDPS", "GJ_button_06.png"}, {"Opcoes", "GJ_button_04.png"},
+    {"DMs", "GJ_button_03.png"}, {"Jogadores", "GJ_button_04.png"}, {"Collab", "GJ_button_02.png"}, {"GDPS", "GJ_button_06.png"}, {"Opcoes", "GJ_button_04.png"}, {"Missoes", "GJ_button_01.png"}, {"Estilo", "GJ_button_05.png"},
 };
 }
 
@@ -59,8 +61,8 @@ bool GeoBRHubLayer::init(){
 
     constexpr int count=sizeof(Shortcuts)/sizeof(Shortcuts[0]);
     for(int i=0;i<count;++i){
-        auto b=ui::makeTextButton(Shortcuts[i].label,56,Shortcuts[i].bg,this,menu_selector(GeoBRHubLayer::onShortcut),.23f,30);
-        b->setPosition({265.f+(i-(count-1)/2.f)*61.f,27});b->setTag(i);menu->addChild(b);
+        auto b=ui::makeTextButton(Shortcuts[i].label,48,Shortcuts[i].bg,this,menu_selector(GeoBRHubLayer::onShortcut),.22f,30);
+        b->setPosition({265.f+(i-(count-1)/2.f)*51.f,27});b->setTag(i);menu->addChild(b);
     }
     selectTab(0);
     return true;
@@ -69,7 +71,7 @@ bool GeoBRHubLayer::init(){
 void GeoBRHubLayer::selectTab(int tab){
     for(int i=0;i<2;++i){
         m_tabs[i]->setVisible(i==tab);
-        m_buttons[i]->setOpacity(i==tab?255:150);
+        if(auto img=typeinfo_cast<CCRGBAProtocol*>(m_buttons[i]->getNormalImage())){img->setCascadeColorEnabled(true);img->setColor(i==tab?ccColor3B{255,255,255}:ccColor3B{150,150,165});}
         m_buttons[i]->setScale(i==tab?1.f:.96f);
     }
 }
@@ -87,6 +89,8 @@ void GeoBRHubLayer::onShortcut(CCObject* s){
         case 5:if(auto p=CollabPopup::create())p->show();break;
         case 6:if(auto p=GdpsPopup::create())p->show();break;
         case 7:if(auto p=ExtrasPopup::create())p->show();break;
+        case 8:if(auto p=MissionsPopup::create())p->show();break;
+        case 9:if(auto p=StylePopup::create(0))p->show();break;
     }
 }
 }

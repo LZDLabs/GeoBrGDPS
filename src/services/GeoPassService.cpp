@@ -1,3 +1,4 @@
+#include "../ui/Toast.hpp"
 #include <Geode/binding/GameLevelManager.hpp>
 #include "GeoPassService.hpp"
 #include "MainLevelProgress.hpp"
@@ -38,7 +39,7 @@ static void checkFollowElders(matjson::Value const& state){
   report.rpc("geobr_quest_follow_elders",matjson::makeObject({{"p_followed",followed}}),[](auto f){if(f.success&&f.value.contains("state"))GeoPassService::get()->ingest(f.value["state"]);});
  });
 }
-void GeoPassService::tick(float){sendNext();if(!PlayLayer::get()){++m_ticks;if(m_ticks%3==1||!m_queue.empty())refresh();if(m_ticks%3==2)checkFollowElders(m_state);if(m_ticks%6==1)notices();
+void GeoPassService::tick(float){sendNext();if(m_batchTries>0&&std::chrono::steady_clock::now()-m_batchSince>std::chrono::seconds(45))flushBatch();if(!PlayLayer::get()){++m_ticks;if(m_ticks%3==1||!m_queue.empty())refresh();if(m_ticks%3==2)checkFollowElders(m_state);if(m_ticks%6==1)notices();
  auto cursor=Mod::get()->getSavedValue<int64_t>("social-cursor",0);
  if(cursor<=0){
   // First time on this device/account: start after the newest one, old ones are not shown again.
@@ -53,7 +54,7 @@ void GeoPassService::tick(float){sendNext();if(!PlayLayer::get()){++m_ticks;if(m
  auto since=std::time(nullptr)-1800;char stamp[32];std::strftime(stamp,sizeof(stamp),"%Y-%m-%dT%H:%M:%SZ",std::gmtime(&since));
  m_social.call("GET",fmt::format("/rest/v1/geobr_social_notifications?select=id,kind,body&order=id.asc&id=gt.{}&created_at=gt.{}&limit=5",cursor,stamp),{},[this,cursor](auto r){
  if(PlayLayer::get()||!r.success||!r.value.isArray())return;auto latest=cursor;
- for(auto const& n:r.value.asArray().unwrap()){Notification::create(jsonutil::stringOr(n,"body"),NotificationIcon::Info,4.f)->show();latest=std::max(latest,jsonutil::integerOr(n,"id"));}
+ for(auto const& n:r.value.asArray().unwrap()){geobr::toast(jsonutil::stringOr(n,"body"),NotificationIcon::Info,4.f);latest=std::max(latest,jsonutil::integerOr(n,"id"));}
  if(latest!=cursor){Mod::get()->setSavedValue("social-cursor",latest);persistPassState();}
  });}}
 std::string GeoPassService::currentRun()const{auto q=m_state.get("quest");return q?jsonutil::stringOr(q.unwrap(),"run_id"):"";}
@@ -62,12 +63,12 @@ void GeoPassService::ingest(matjson::Value const& next){
  if(jsonutil::integerOr(next,"revision")<jsonutil::integerOr(m_state,"revision"))return;
  auto oldProfile=m_state.get("profile");auto newProfile=next.get("profile");
  if(oldProfile&&newProfile){auto oldLevel=jsonutil::integerOr(oldProfile.unwrap(),"level",1),newLevel=jsonutil::integerOr(newProfile.unwrap(),"level",1);
-  if(newLevel>oldLevel)Notification::create(fmt::format("LEVEL UP! Nivel {} | Premio disponivel em Levels",newLevel),NotificationIcon::Success,6.f)->show();
+  if(newLevel>oldLevel)geobr::toast(fmt::format("LEVEL UP! Nivel {} | Premio disponivel em Levels",newLevel),NotificationIcon::Success,6.f);
   auto gained=jsonutil::integerOr(newProfile.unwrap(),"lifetime_xp")-jsonutil::integerOr(oldProfile.unwrap(),"lifetime_xp");
   auto oldQuest=m_state.get("quest");auto newQuest=next.get("quest");
   if(gained>0&&oldQuest&&newQuest&&jsonutil::stringOr(oldQuest.unwrap(),"run_id")!=jsonutil::stringOr(newQuest.unwrap(),"run_id")){
    auto name=jsonutil::stringOr(oldQuest.unwrap(),"title","Quest");
-   Notification::create(fmt::format("Missao concluida! {} | +{} XP +{} Tokens",name.substr(0,48),gained,jsonutil::integerOr(oldQuest.unwrap(),"tokens")),NotificationIcon::Success,5.f)->show();
+   geobr::toast(fmt::format("Missao concluida! {} | +{} XP +{} Tokens",name.substr(0,48),gained,jsonutil::integerOr(oldQuest.unwrap(),"tokens")),NotificationIcon::Success,5.f);
   }
  }
  m_state=next;Mod::get()->setSavedValue("geobr-v2-state",m_state);persistPassState();
@@ -108,7 +109,7 @@ void GeoPassService::activity(matjson::Value event){
  bool quest=matchesQuest(event);bool drop=jsonutil::stringOr(event,"kind")=="complete"&&jsonutil::stringOr(event,"mode")=="normal";
  if(!quest&&!drop)return; // Avoid sending every unrelated death ahead of a completed mission.
  if(quest)m_queue.insert(m_queue.begin()+(m_sending?1:0),event);else m_queue.push_back(event);Mod::get()->setSavedValue("activity-pending-v2",matjson::Value(m_queue));persistPassState();
- if(quest&&m_pendingNoticeRun!=currentRun()){m_pendingNoticeRun=currentRun();Notification::create("Verificando progresso da missao...",NotificationIcon::Info,1.5f)->show();}
+ if(quest&&m_pendingNoticeRun!=currentRun())m_pendingNoticeRun=currentRun();
  sendNext();
 }
 void GeoPassService::sendNext(){
@@ -122,7 +123,7 @@ void GeoPassService::sendNext(){
   m_sending=false;bool rejected=r.httpStatus>=400&&r.httpStatus<500&&r.httpStatus!=401&&r.httpStatus!=429;
   if(!r.success&&!rejected){m_retryAt=std::chrono::steady_clock::now()+std::chrono::seconds(std::min(10,1<<std::min(++m_retries,4)));return;}
   m_retries=0;m_retryAt={};
-  if(r.success){auto state=r.value.get("state");if(state)ingest(state.unwrap());auto drop=r.value.get("drop");if(drop&&drop.unwrap().isObject())Notification::create("Voce ganhou uma caixa! Abra em GeoPass > Caixas",NotificationIcon::Success,5.f)->show();}
+  if(r.success){auto state=r.value.get("state");if(state)ingest(state.unwrap());auto drop=r.value.get("drop");if(drop&&drop.unwrap().isObject())geobr::toast("Voce ganhou uma caixa! Abra em GeoPass > Caixas",NotificationIcon::Success,5.f);missionsDone(r.value);}
   if(!m_queue.empty())m_queue.erase(m_queue.begin());Mod::get()->setSavedValue("activity-pending-v2",matjson::Value(m_queue));persistPassState();
   // Next event is dispatched by the 1-second drain, outside this request callback.
  });
@@ -164,7 +165,7 @@ void GeoPassService::notices(){
         for(auto const& item:result.value.asArray().unwrap()){
             auto image=jsonutil::stringOr(item,"image_path");
             if(!image.empty()){if(auto p=NoticePopup::create(jsonutil::stringOr(item,"title"),jsonutil::stringOr(item,"message"),image))p->show();}
-            else Notification::create(jsonutil::stringOr(item,"title")+": "+jsonutil::stringOr(item,"message"),NotificationIcon::Info,8.f)->show();
+            else geobr::toast(jsonutil::stringOr(item,"title")+": "+jsonutil::stringOr(item,"message"),NotificationIcon::Info,8.f);
             latest=std::max(latest,jsonutil::integerOr(item,"id"));
         }
         if(latest!=cursor){Mod::get()->setSavedValue("announcement-cursor",latest);persistPassState();}
@@ -176,7 +177,7 @@ void GeoPassService::notices(){
         if(!r.success||!r.value.isArray())return;
         auto latest=std::max<int64_t>(news,1);
         for(auto const& n:r.value.asArray().unwrap()){
-            if(news>0&&!PlayLayer::get())Notification::create("Nova noticia: "+jsonutil::stringOr(n,"title"),NotificationIcon::Info,6.f)->show();
+            if(news>0&&!PlayLayer::get())geobr::toast("Nova noticia: "+jsonutil::stringOr(n,"title"),NotificationIcon::Info,6.f);
             latest=std::max(latest,jsonutil::integerOr(n,"id"));
         }
         if(latest!=news)Mod::get()->setSavedValue("news-cursor",latest);
@@ -184,6 +185,8 @@ void GeoPassService::notices(){
 }
 std::string GeoPassService::rewardLabel(matjson::Value const& r){
     auto kind=jsonutil::stringOr(r,"kind");auto amount=jsonutil::integerOr(r,"amount");
+    if(kind=="crate"&&jsonutil::stringOr(r,"crate_kind")=="prisma")return "CAIXA PRISMA!";
+    if(kind=="crate"&&jsonutil::stringOr(r,"crate_kind")=="aventureiro")return "Caixa do Aventureiro";
     if(kind=="crate"){const char* names[]={"Comum","Incomum","Rara","Epica","Lendaria","Mitica"};return std::string("Caixa ")+names[std::clamp<int>(jsonutil::integerOr(r,"crate_rarity",1),1,6)-1];}
     if(kind=="theme"||kind=="title")return jsonutil::stringOr(r,"name",jsonutil::stringOr(r,"item_id"));
     if(kind=="arrow"){auto skin=arrow::skinFromItem(jsonutil::stringOr(r,"item_id"));return skin?fmt::format("Arrow {}",arrow::skinInfo(skin).name):std::string("Arrow");}
@@ -216,8 +219,25 @@ void GeoPassService::rewardPage(int offset){
             gm->setGameVariable(receipt.c_str(),true);changed=true;
         }
         // Reward and receipt are committed together to GD's own save, so restarting does not repeat grants.
-        if(changed){gm->save(false);Notification::create("Recompensas do GeoPass recebidas!",NotificationIcon::Success)->show();}
+        if(changed){gm->save(false);geobr::toast("Recompensas do GeoPass recebidas!",NotificationIcon::Success);}
         if(rows.size()==100)rewardPage(offset+100);else m_syncing=false;
     });
+}
+}
+
+namespace geobr {
+void GeoPassService::missionsDone(matjson::Value const& response){
+ auto done=response.get("missions_done");if(!done||!done.unwrap().isArray())return;
+ for(auto const& m:done.unwrap().asArray().unwrap())geobr::toast("Missao concluida!",jsonutil::stringOr(m,"title")+" - resgate em Missoes",NotificationIcon::Success,4.f);
+}
+void GeoPassService::countAttempt(int percent){
+ if(m_batchTries==0)m_batchSince=std::chrono::steady_clock::now();
+ ++m_batchTries;if(percent>=50)++m_batchHalf;
+ if(m_batchTries>=15)flushBatch();
+}
+void GeoPassService::flushBatch(){
+ if(m_batchTries<=0)return;
+ auto event=matjson::makeObject({{"kind","batch"},{"attempts",m_batchTries},{"reach50",m_batchHalf}});m_batchTries=0;m_batchHalf=0;
+ m_batch.rpc("geobr_activity_v4",matjson::makeObject({{"p_event",event}}),[](auto r){if(r.success)missionsDone(r.value);});
 }
 }
