@@ -21,7 +21,8 @@ private:
     std::string m_pickCategory = "geral", m_pickGamemode = "Cubo", m_newCategory = "geral", m_newGamemode = "Cubo";
     int m_newSize = 8;
     bool m_busy = false;
-    Call m_homeCall, m_dataCall, m_actCall, m_pollCall, m_mineCall;
+    Call m_homeCall, m_dataCall, m_actCall, m_pollCall, m_mineCall, m_loginCall;
+    bool m_triedAuto = false;
     cocos2d::CCNode* m_view = nullptr;
     cocos2d::CCLabelBMFont* m_status = nullptr;
     geode::TextInput *m_in1 = nullptr, *m_in2 = nullptr, *m_in3 = nullptr;
@@ -29,6 +30,8 @@ private:
     void keyBackClicked() override;
     void status(std::string const& text, bool error = false);
     void refreshHome();
+    void autoLogin();
+    void onGoAccount(cocos2d::CCObject*);
     void render();
     void renderHeader(cocos2d::CCMenu* menu);
     void renderTournaments(cocos2d::CCMenu* menu);

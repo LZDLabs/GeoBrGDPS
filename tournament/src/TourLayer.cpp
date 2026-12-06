@@ -6,15 +6,18 @@
 #include <Geode/ui/Popup.hpp>
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 using namespace geode::prelude;
+using tour::ui::Style;
 
 namespace tour {
 namespace {
 char const* const Tabs[] = {"Torneios", "Ao vivo", "Ranking", "Conta", "Staff"};
 char const* const Gamemodes[] = {"Cubo", "Nave", "Bola", "UFO", "Wave", "Robo", "Aranha", "Swing"};
 char const* const Categories[] = {"geral", "gamemode", "creator"};
-char const* const CategoryNames[] = {"Jogador", "Gamemode", "Creator"};
+char const* const CategoryNames[] = {"Melhor Jogador", "Melhor de um modo", "Melhor Creator"};
+char const* const CategoryHints[] = {"Todos os gamemodes", "Escolha o gamemode", "Fases julgadas pela Staff"};
 
 std::string str(matjson::Value const& v, char const* k, std::string def = "") {
     auto x = v.get(k);
@@ -23,10 +26,7 @@ std::string str(matjson::Value const& v, char const* k, std::string def = "") {
     if (x.unwrap().isNumber()) return std::to_string(x.unwrap().asInt().unwrapOr(0));
     return def;
 }
-long long num(matjson::Value const& v, char const* k) {
-    auto x = v.get(k);
-    return x && x.unwrap().isNumber() ? x.unwrap().asInt().unwrapOr(0) : 0;
-}
+long long num(matjson::Value const& v, char const* k) { auto x = v.get(k); return x && x.unwrap().isNumber() ? x.unwrap().asInt().unwrapOr(0) : 0; }
 bool flag(matjson::Value const& v, char const* k) { auto x = v.get(k); return x && x.unwrap().isBool() && x.unwrap().asBool().unwrap(); }
 std::vector<matjson::Value> arr(matjson::Value const& v, char const* k) {
     auto x = v.get(k);
@@ -34,12 +34,28 @@ std::vector<matjson::Value> arr(matjson::Value const& v, char const* k) {
     return x.unwrap().asArray().unwrap();
 }
 std::string statusName(std::string const& s) {
-    if (s == "inscricoes") return "Inscricoes";
-    if (s == "andamento") return "Em andamento";
-    if (s == "encerrado") return "Encerrado";
+    if (s == "inscricoes") return "INSCRICOES";
+    if (s == "andamento") return "EM ANDAMENTO";
+    if (s == "encerrado") return "ENCERRADO";
     if (s == "ao_vivo") return "AO VIVO";
-    if (s == "encerrada") return "Encerrada";
-    return "Aguardando";
+    if (s == "encerrada") return "ENCERRADA";
+    return "AGUARDANDO";
+}
+ccColor3B statusColor(std::string const& s) {
+    if (s == "inscricoes") return ui::Good;
+    if (s == "andamento") return ui::Accent;
+    if (s == "ao_vivo") return ui::Bad;
+    return ui::Muted;
+}
+void openLevel(long long id) {
+    auto search = GJSearchObject::create(SearchType::Search, std::to_string(id));
+    CCDirector::sharedDirector()->pushScene(CCTransitionFade::create(.3f, LevelBrowserLayer::scene(search)));
+}
+CCMenu* menuOf(CCNode* parent, int z = 5) {
+    auto m = CCMenu::create();
+    m->setPosition({0, 0});
+    parent->addChild(m, z);
+    return m;
 }
 
 // Actions on one match: play its level, watch it, and the staff tools.
@@ -59,48 +75,53 @@ private:
     Open m_watch;
     TextInput* m_level = nullptr;
     bool init(matjson::Value m, Act act, Open watch) {
-        if (!Popup::init(340.f, 230.f)) return false;
+        bool staff = isStaff() && str(m, "status") != "encerrada";
+        float h = staff ? 250.f : 150.f;
+        if (!Popup::init(360.f, h)) return false;
         m_m = std::move(m); m_act = std::move(act); m_watch = std::move(watch);
         m_bgSprite->setVisible(false);
-        auto bg = ui::panel({340.f, 230.f}, ui::Bg, ui::Line, 12.f, 1.5f);
-        bg->setPosition({170.f, 115.f});
+        auto bg = ui::panel({360.f, h}, ui::Bg, ui::Purple, 16.f, 1.5f);
+        bg->setPosition({180.f, h / 2.f});
         m_mainLayer->addChild(bg, -1);
-        auto p1 = str(m_m["p1"], "name", "?"), p2 = str(m_m["p2"], "name", "?");
-        auto title = ui::label(fmt::format("{}  x  {}", p1, p2), .5f, ui::Text, true);
-        ui::fitLabel(title, 300.f);
-        title->setPosition({170.f, 200.f});
-        m_mainLayer->addChild(title);
-        auto info = ui::label(fmt::format("Rodada {}  |  {}  |  Level {}", num(m_m, "round"), statusName(str(m_m, "status")),
-            num(m_m, "level_id") ? std::to_string(num(m_m, "level_id")) : std::string("a definir")), .55f, ui::Muted);
-        info->setPosition({170.f, 178.f});
+        if (m_closeBtn) m_closeBtn->setVisible(false);
+        auto p1 = str(m_m["p1"], "name", "A definir"), p2 = str(m_m["p2"], "name", "A definir");
+        auto vs = ui::label(fmt::format("{}   VS   {}", p1, p2), .42f, ui::Text, true);
+        ui::fitLabel(vs, 320.f);
+        vs->setPosition({180.f, h - 26.f});
+        m_mainLayer->addChild(vs);
+        auto st = ui::chip(statusName(str(m_m, "status")), statusColor(str(m_m, "status")));
+        st->setPosition({180.f, h - 48.f});
+        m_mainLayer->addChild(st);
+        auto info = ui::label(fmt::format("Rodada {}   |   Level {}", num(m_m, "round"), num(m_m, "level_id") ? std::to_string(num(m_m, "level_id")) : std::string("a definir")), .6f, ui::Muted);
+        info->setPosition({180.f, h - 68.f});
         m_mainLayer->addChild(info);
-        auto menu = CCMenu::create();
-        menu->setPosition({0, 0});
-        m_mainLayer->addChild(menu);
-        auto add = [&](std::string const& text, float x, float y, float w, SEL_MenuHandler sel, bool primary = true) {
-            auto b = ui::button(text, w, 26.f, this, sel, primary);
+        auto menu = menuOf(m_mainLayer);
+        auto add = [&](std::string const& text, float x, float y, float w, SEL_MenuHandler sel, Style s) {
+            auto b = ui::button(text, w, 28.f, this, sel, s);
             b->setPosition({x, y});
             menu->addChild(b);
         };
-        if (num(m_m, "level_id")) add("Jogar level", 95.f, 146.f, 120.f, menu_selector(MatchPopup::onPlay));
-        add("Assistir", 245.f, 146.f, 120.f, menu_selector(MatchPopup::onWatch), false);
-        if (isStaff() && str(m_m, "status") != "encerrada") {
-            m_level = TextInput::create(110.f, "ID do level", "chatFont.fnt");
+        float y = h - 100.f;
+        if (num(m_m, "level_id")) add("Jogar o level", 100.f, y, 140.f, menu_selector(MatchPopup::onPlay), Style::Primary);
+        add("Assistir", num(m_m, "level_id") ? 260.f : 180.f, y, 140.f, menu_selector(MatchPopup::onWatch), Style::Secondary);
+        if (staff) {
+            auto sep = ui::label("STAFF", .28f, ui::Muted, true);
+            sep->setPosition({180.f, y - 30.f});
+            m_mainLayer->addChild(sep);
+            m_level = ui::input(m_mainLayer, {110.f, y - 58.f}, 160.f, "ID do level");
             m_level->setCommonFilter(CommonFilter::Uint);
-            m_level->setPosition({85.f, 108.f});
-            m_mainLayer->addChild(m_level);
-            add("Definir level", 215.f, 108.f, 120.f, menu_selector(MatchPopup::onSetLevel), false);
-            add(str(m_m, "status") == "ao_vivo" ? "Parar ao vivo" : "Comecar ao vivo", 170.f, 74.f, 160.f, menu_selector(MatchPopup::onLive), false);
-            add("Venceu " + p1, 90.f, 38.f, 140.f, menu_selector(MatchPopup::onWin1));
-            add("Venceu " + p2, 250.f, 38.f, 140.f, menu_selector(MatchPopup::onWin2));
+            add("Definir level", 270.f, y - 58.f, 130.f, menu_selector(MatchPopup::onSetLevel), Style::Secondary);
+            add(str(m_m, "status") == "ao_vivo" ? "Encerrar ao vivo" : "Comecar ao vivo", 180.f, y - 92.f, 200.f, menu_selector(MatchPopup::onLive),
+                str(m_m, "status") == "ao_vivo" ? Style::Danger : Style::Secondary);
+            if (m_m["p1"].isObject() && m_m["p2"].isObject()) {
+                add("Venceu " + p1, 95.f, y - 128.f, 150.f, menu_selector(MatchPopup::onWin1), Style::Primary);
+                add("Venceu " + p2, 265.f, y - 128.f, 150.f, menu_selector(MatchPopup::onWin2), Style::Primary);
+            }
         }
+        add("Fechar", 180.f, 18.f, 90.f, menu_selector(MatchPopup::onClose), Style::Ghost);
         return true;
     }
-    void onPlay(CCObject*) {
-        auto search = GJSearchObject::create(SearchType::Search, std::to_string(num(m_m, "level_id")));
-        CCDirector::sharedDirector()->pushScene(CCTransitionFade::create(.3f, LevelBrowserLayer::scene(search)));
-        onClose(nullptr);
-    }
+    void onPlay(CCObject*) { openLevel(num(m_m, "level_id")); onClose(nullptr); }
     void onWatch(CCObject*) { if (m_watch) m_watch(num(m_m, "id")); onClose(nullptr); }
     void onSetLevel(CCObject*) {
         auto id = std::atoll(m_level->getString().c_str());
@@ -112,10 +133,7 @@ private:
         m_act("live", matjson::makeObject({{"match", num(m_m, "id")}, {"on", str(m_m, "status") != "ao_vivo"}}), "Partida atualizada");
         onClose(nullptr);
     }
-    void win(int who) {
-        m_act("result", matjson::makeObject({{"match", num(m_m, "id")}, {"winner", who}}), "Resultado salvo: o vencedor avancou");
-        onClose(nullptr);
-    }
+    void win(int who) { m_act("result", matjson::makeObject({{"match", num(m_m, "id")}, {"winner", who}}), "Resultado salvo: o vencedor avancou"); onClose(nullptr); }
     void onWin1(CCObject*) { win(1); }
     void onWin2(CCObject*) { win(2); }
 };
@@ -138,16 +156,32 @@ bool TourLayer::init() {
     if (!CCLayer::init()) return false;
     setKeypadEnabled(true);
     auto win = CCDirector::sharedDirector()->getWinSize();
-    auto bg = CCLayerGradient::create({10, 9, 16, 255}, {26, 14, 48, 255});
-    bg->setContentSize(win);
-    addChild(bg, -5);
-    m_status = ui::label("", .5f, ui::Muted);
-    m_status->setPosition({win.width / 2.f, 10.f});
+    addChild(ui::background(win), -5);
+    m_status = ui::label("", .55f, ui::Muted);
+    m_status->setPosition({win.width / 2.f, 9.f});
     addChild(m_status, 10);
+    autoLogin();
     refreshHome();
     render();
     schedule(schedule_selector(TourLayer::poll), 2.f);
     return true;
+}
+
+// Registered players (and the GDPS owner, created as Owner) enter with the GDPS account itself.
+void TourLayer::autoLogin() {
+    if (m_triedAuto || !token().empty()) return;
+    m_triedAuto = true;
+    auto [account, gjp2] = gdAccount();
+    if (account <= 0 || !gdpsActive()) return;
+    WeakRef<TourLayer> weak = this;
+    m_loginCall.rpc("geobr_tour_login_gdps", matjson::makeObject({{"p_account", account}, {"p_gjp2", gjp2}}), [weak](Reply r) {
+        auto self = weak.lock();
+        if (!self || !r.ok || !flag(r.value, "registered")) return;
+        setToken(r.value["token"].asString().unwrapOr(""));
+        setMe(r.value["me"]);
+        if (str(r.value["me"], "role") == "owner") Notification::create("Copa GeoBR: voce entrou como Dono. A aba Staff esta liberada.", NotificationIcon::Success, 3.f)->show();
+        self->refreshHome();
+    });
 }
 
 void TourLayer::status(std::string const& text, bool error) {
@@ -165,7 +199,7 @@ void TourLayer::refreshHome() {
         self->m_home = r.value;
         auto me = r.value.get("me");
         setMe(me && me.unwrap().isObject() ? me.unwrap() : matjson::Value());
-        if (!me || !me.unwrap().isObject()) { if (!token().empty()) setToken(""); }
+        if ((!me || !me.unwrap().isObject()) && !token().empty()) setToken("");
         self->render();
     });
     auto [account, gjp2] = gdAccount();
@@ -179,7 +213,7 @@ ScrollLayer* TourLayer::list(CCSize size, CCPoint at) {
     auto s = ScrollLayer::create(size, true, true);
     s->setAnchorPoint({0, 0});
     s->setPosition(at);
-    s->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(6));
+    s->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(8));
     m_view->addChild(s, 2);
     return s;
 }
@@ -188,9 +222,7 @@ void TourLayer::render() {
     if (m_view) m_view->removeFromParent();
     m_view = CCNode::create();
     addChild(m_view, 2);
-    auto menu = CCMenu::create();
-    menu->setPosition({0, 0});
-    m_view->addChild(menu, 6);
+    auto menu = menuOf(m_view, 6);
     m_in1 = m_in2 = m_in3 = nullptr;
     renderHeader(menu);
     if (m_screen == Screen::Bracket) renderBracket(menu);
@@ -204,26 +236,59 @@ void TourLayer::render() {
 
 void TourLayer::renderHeader(CCMenu* menu) {
     auto win = CCDirector::sharedDirector()->getWinSize();
-    auto back = CCMenuItemSpriteExtra::create(CCSprite::createWithSpriteFrameName("GJ_arrow_03_001.png"), this, menu_selector(TourLayer::onBack));
-    back->setScale(.8f);
-    back->setPosition({26.f, win.height - 22.f});
+    // Round back button.
+    auto backNode = CCNode::create();
+    backNode->setContentSize({30.f, 30.f});
+    auto bb = ui::panel({30.f, 30.f}, ui::Card2, ui::Edge, 15.f, 1.f);
+    bb->setPosition({15.f, 15.f});
+    backNode->addChild(bb);
+    auto arrow = ui::label("<", .42f, ui::Text, true);
+    arrow->setPosition({14.f, 15.5f});
+    backNode->addChild(arrow);
+    auto back = CCMenuItemSpriteExtra::create(backNode, this, menu_selector(TourLayer::onBack));
+    back->setPosition({26.f, win.height - 24.f});
     menu->addChild(back);
-    auto title = ui::label("COPA GEOBR", .55f, ui::Accent, true);
-    title->setAnchorPoint({0, .5f});
-    title->setPosition({50.f, win.height - 22.f});
-    m_view->addChild(title);
-    auto meName = me().isObject() ? fmt::format("{}  |  {} rate  |  {} trofeus", str(me(), "name"), num(me(), "rating"), num(me(), "trophies")) : std::string("Sem conta na Copa");
-    auto who = ui::label(meName, .5f, ui::Muted);
-    who->setAnchorPoint({1, .5f});
-    who->setPosition({win.width - 16.f, win.height - 22.f});
-    m_view->addChild(who);
+    auto t1 = ui::label("COPA", .55f, ui::Text, true);
+    t1->setAnchorPoint({0, .5f});
+    t1->setPosition({50.f, win.height - 20.f});
+    m_view->addChild(t1);
+    auto t2 = ui::label("GEOBR", .55f, ui::Accent, true);
+    t2->setAnchorPoint({0, .5f});
+    t2->setPosition({50.f + t1->getScaledContentWidth() + 6.f, win.height - 20.f});
+    m_view->addChild(t2);
+    auto sub = ui::label(m_screen == Screen::Bracket ? "Arvore do torneio" : m_screen == Screen::Live ? "Partida ao vivo" : "Torneios da comunidade", .5f, ui::Muted);
+    sub->setAnchorPoint({0, .5f});
+    sub->setPosition({51.f, win.height - 36.f});
+    m_view->addChild(sub);
+    // Account pill.
+    std::string who = me().isObject() ? fmt::format("{}  -  {}", str(me(), "name"), num(me(), "rating")) : std::string("Entrar");
+    auto pill = ui::button(who, std::min(170.f, 60.f + who.size() * 5.f), 26.f, this, menu_selector(TourLayer::onGoAccount), me().isObject() ? Style::Secondary : Style::Primary);
+    pill->setPosition({win.width - 16.f - pill->getContentWidth() / 2.f, win.height - 24.f});
+    menu->addChild(pill);
     if (m_screen != Screen::Tab) return;
+    // Segmented tabs.
     int count = isStaff() ? 5 : 4;
-    float w = std::min(104.f, (win.width - 40.f) / count - 6.f);
+    float w = std::min(96.f, (win.width - 60.f) / count);
+    float total = w * count + 8.f;
+    auto track = ui::panel({total, 30.f}, ui::Card, ui::Edge, 15.f, 1.f);
+    track->setPosition({win.width / 2.f, win.height - 64.f});
+    m_view->addChild(track);
     for (int i = 0; i < count; ++i) {
-        auto b = ui::button(Tabs[i], w, 24.f, this, menu_selector(TourLayer::onTab), i == m_tab);
+        float x = win.width / 2.f - total / 2.f + 4.f + w * i + w / 2.f;
+        if (i == m_tab) {
+            auto sel = ui::panel({w - 2.f, 24.f}, ui::Purple, ui::Purple, 12.f, 0.f);
+            sel->setPosition({x, win.height - 64.f});
+            m_view->addChild(sel, 1);
+        }
+        auto node = CCNode::create();
+        node->setContentSize({w, 24.f});
+        auto l = ui::label(Tabs[i], .3f, i == m_tab ? ui::Text : ui::Muted, true);
+        ui::fitLabel(l, w - 10.f);
+        l->setPosition({w / 2.f, 12.5f});
+        node->addChild(l);
+        auto b = CCMenuItemSpriteExtra::create(node, this, menu_selector(TourLayer::onTab));
         b->setTag(i);
-        b->setPosition({win.width / 2.f + (i - (count - 1) / 2.f) * (w + 6.f), win.height - 52.f});
+        b->setPosition({x, win.height - 64.f});
         menu->addChild(b);
     }
 }
@@ -231,45 +296,44 @@ void TourLayer::renderHeader(CCMenu* menu) {
 void TourLayer::renderTournaments(CCMenu*) {
     auto win = CCDirector::sharedDirector()->getWinSize();
     auto items = arr(m_home, "tournaments");
-    CCSize size {std::min(520.f, win.width - 40.f), win.height - 96.f};
-    auto s = list(size, {(win.width - size.width) / 2.f, 22.f});
+    CCSize size {std::min(540.f, win.width - 32.f), win.height - 104.f};
+    auto s = list(size, {(win.width - size.width) / 2.f, 20.f});
     if (items.empty()) {
-        auto l = ui::label(m_home.isObject() ? "Nenhuma copa ainda. A Staff cria pelo painel Staff." : "Carregando...", .6f, ui::Muted);
-        l->setPosition({win.width / 2.f, win.height / 2.f});
+        auto l = ui::label(m_home.isObject() ? "Nenhuma copa ainda" : "Carregando...", .38f, ui::Text, true);
+        l->setPosition({win.width / 2.f, win.height / 2.f + 8.f});
         m_view->addChild(l, 3);
+        if (m_home.isObject()) {
+            auto h = ui::label(isStaff() ? "Crie a primeira na aba Staff." : "Quando a Staff criar uma copa, ela aparece aqui.", .6f, ui::Muted);
+            h->setPosition({win.width / 2.f, win.height / 2.f - 14.f});
+            m_view->addChild(h, 3);
+        }
     }
     for (auto const& t : items) {
-        auto card = CCNode::create();
-        card->setContentSize({size.width, 52.f});
-        card->setAnchorPoint({.5f, .5f});
         bool live = flag(t, "live"), mine = flag(t, "mine");
-        auto bg = ui::panel({size.width - 4.f, 50.f}, ui::Panel, live ? ui::Bad : mine ? ui::Accent : ui::Line, 10.f, live || mine ? 1.5f : 1.f);
-        bg->setPosition({size.width / 2.f, 26.f});
-        card->addChild(bg);
-        auto name = ui::label(str(t, "name"), .42f, ui::Text, true);
+        auto st = str(t, "status");
+        auto c = ui::card({size.width, 60.f}, live ? ui::Bad : statusColor(st));
+        auto name = ui::label(str(t, "name"), .4f, ui::Text, true);
         name->setAnchorPoint({0, .5f});
-        ui::fitLabel(name, size.width * .5f);
-        name->setPosition({14.f, 34.f});
-        card->addChild(name);
+        ui::fitLabel(name, size.width - 230.f);
+        name->setPosition({22.f, 40.f});
+        c->addChild(name);
         auto champion = str(t, "champion");
-        auto sub = ui::label(fmt::format("{}  |  {}/{} jogadores{}", categoryName(str(t, "category"), str(t, "gamemode")), num(t, "players"), num(t, "size"),
-            champion.empty() ? "" : "  |  Campeao: " + champion), .5f, ui::Muted);
+        auto sub = ui::label(fmt::format("{}   |   {}/{} jogadores{}", categoryName(str(t, "category"), str(t, "gamemode")), num(t, "players"), num(t, "size"),
+            champion.empty() ? "" : "   |   Campeao: " + champion), .55f, ui::Muted);
         sub->setAnchorPoint({0, .5f});
-        ui::fitLabel(sub, size.width * .62f);
-        sub->setPosition({14.f, 15.f});
-        card->addChild(sub);
-        auto st = ui::label(live ? "AO VIVO" : statusName(str(t, "status")), .55f, live ? ui::Bad : ui::Accent);
-        st->setAnchorPoint({1, .5f});
-        st->setPosition({size.width - 110.f, 26.f});
-        card->addChild(st);
-        auto m = CCMenu::create();
-        m->setPosition({0, 0});
-        auto b = ui::button("Ver arvore", 86.f, 26.f, this, menu_selector(TourLayer::onOpenTournament));
+        ui::fitLabel(sub, size.width - 160.f);
+        sub->setPosition({22.f, 19.f});
+        c->addChild(sub);
+        auto chip = ui::chip(live ? "AO VIVO" : statusName(st), live ? ui::Bad : statusColor(st));
+        chip->setPosition({size.width - 150.f, 40.f});
+        c->addChild(chip);
+        if (mine) { auto m = ui::chip("VOCE ESTA AQUI", ui::Accent); m->setPosition({size.width - 150.f, 20.f}); c->addChild(m); }
+        auto menu = menuOf(c);
+        auto b = ui::button("Ver arvore", 92.f, 28.f, this, menu_selector(TourLayer::onOpenTournament), Style::Primary);
         b->setTag(static_cast<int>(num(t, "id")));
-        b->setPosition({size.width - 54.f, 26.f});
-        m->addChild(b);
-        card->addChild(m);
-        s->m_contentLayer->addChild(card);
+        b->setPosition({size.width - 58.f, 30.f});
+        menu->addChild(b);
+        s->m_contentLayer->addChild(c);
     }
     s->m_contentLayer->updateLayout();
     s->scrollToTop();
@@ -278,37 +342,33 @@ void TourLayer::renderTournaments(CCMenu*) {
 void TourLayer::renderLiveList(CCMenu*) {
     auto win = CCDirector::sharedDirector()->getWinSize();
     auto items = arr(m_home, "live");
-    CCSize size {std::min(480.f, win.width - 40.f), win.height - 96.f};
-    auto s = list(size, {(win.width - size.width) / 2.f, 22.f});
+    CCSize size {std::min(500.f, win.width - 32.f), win.height - 104.f};
+    auto s = list(size, {(win.width - size.width) / 2.f, 20.f});
     if (items.empty()) {
-        auto l = ui::label("Nenhuma partida ao vivo agora.", .6f, ui::Muted);
-        l->setPosition({win.width / 2.f, win.height / 2.f});
+        auto l = ui::label("Nada ao vivo agora", .38f, ui::Text, true);
+        l->setPosition({win.width / 2.f, win.height / 2.f + 8.f});
         m_view->addChild(l, 3);
+        auto h = ui::label("As partidas aparecem aqui quando a Staff liga o ao vivo.", .6f, ui::Muted);
+        h->setPosition({win.width / 2.f, win.height / 2.f - 14.f});
+        m_view->addChild(h, 3);
     }
     for (auto const& x : items) {
-        auto card = CCNode::create();
-        card->setContentSize({size.width, 46.f});
-        card->setAnchorPoint({.5f, .5f});
-        auto bg = ui::panel({size.width - 4.f, 44.f}, ui::Panel, ui::Bad, 10.f, 1.5f);
-        bg->setPosition({size.width / 2.f, 23.f});
-        card->addChild(bg);
-        auto l = ui::label(fmt::format("{}  x  {}", str(x, "p1", "?"), str(x, "p2", "?")), .4f, ui::Text, true);
+        auto c = ui::card({size.width, 56.f}, ui::Bad);
+        auto l = ui::label(fmt::format("{}   VS   {}", str(x, "p1", "?"), str(x, "p2", "?")), .38f, ui::Text, true);
         l->setAnchorPoint({0, .5f});
-        ui::fitLabel(l, size.width * .55f);
-        l->setPosition({14.f, 29.f});
-        card->addChild(l);
-        auto sub = ui::label(fmt::format("{}  |  rodada {}", str(x, "tournament"), num(x, "round")), .5f, ui::Muted);
+        ui::fitLabel(l, size.width - 150.f);
+        l->setPosition({22.f, 36.f});
+        c->addChild(l);
+        auto sub = ui::label(fmt::format("{}   |   rodada {}", str(x, "tournament"), num(x, "round")), .55f, ui::Muted);
         sub->setAnchorPoint({0, .5f});
-        sub->setPosition({14.f, 12.f});
-        card->addChild(sub);
-        auto m = CCMenu::create();
-        m->setPosition({0, 0});
-        auto b = ui::button("Assistir", 90.f, 26.f, this, menu_selector(TourLayer::onOpenLive));
+        sub->setPosition({22.f, 17.f});
+        c->addChild(sub);
+        auto menu = menuOf(c);
+        auto b = ui::button("Assistir", 96.f, 28.f, this, menu_selector(TourLayer::onOpenLive), Style::Danger);
         b->setTag(static_cast<int>(num(x, "match")));
-        b->setPosition({size.width - 56.f, 23.f});
-        m->addChild(b);
-        card->addChild(m);
-        s->m_contentLayer->addChild(card);
+        b->setPosition({size.width - 60.f, 28.f});
+        menu->addChild(b);
+        s->m_contentLayer->addChild(c);
     }
     s->m_contentLayer->updateLayout();
     s->scrollToTop();
@@ -322,33 +382,41 @@ void TourLayer::renderRanking() {
             if (auto self = weak.lock(); self && r.ok) { self->m_ranking = r.value; self->render(); }
         });
     }
-    float colW = std::min(250.f, (win.width - 50.f) / 2.f);
-    char const* heads[] = {"Ranking da Copa", "Trofeus recentes"};
+    float colW = std::min(260.f, (win.width - 44.f) / 2.f);
+    char const* heads[] = {"RANKING", "TROFEUS"};
     for (int c = 0; c < 2; ++c) {
-        float x0 = win.width / 2.f + (c ? 5.f : -5.f - colW);
-        auto h = ui::label(heads[c], .4f, ui::Accent, true);
+        float x0 = win.width / 2.f + (c ? 6.f : -6.f - colW);
+        auto h = ui::label(heads[c], .32f, ui::Accent, true);
         h->setAnchorPoint({0, .5f});
-        h->setPosition({x0 + 4.f, win.height - 82.f});
+        h->setPosition({x0 + 6.f, win.height - 94.f});
         m_view->addChild(h);
-        auto s = list({colW, win.height - 116.f}, {x0, 22.f});
+        auto s = list({colW, win.height - 126.f}, {x0, 20.f});
         auto rows = arr(m_ranking, c ? "trophies" : "players");
         int i = 0;
         for (auto const& r : rows) {
-            auto row = CCNode::create();
-            row->setContentSize({colW, 26.f});
-            row->setAnchorPoint({.5f, .5f});
-            auto bg = ui::panel({colW - 4.f, 24.f}, i < 3 && !c ? ui::Panel2 : ui::Panel, ui::Line, 6.f, i < 3 && !c ? 1.f : 0.f);
-            bg->setPosition({colW / 2.f, 13.f});
-            row->addChild(bg);
-            std::string text = c ? fmt::format("{} {}  -  {}", num(r, "place") == 1 ? "1o" : "2o", str(r, "name"), str(r, "tournament"))
-                                 : fmt::format("{}. {}   {} trofeus   {} rate", i + 1, str(r, "name"), num(r, "trophies"), num(r, "rating"));
-            auto l = ui::label(text, .5f, c && num(r, "place") == 1 ? ui::Gold : ui::Text);
-            l->setAnchorPoint({0, .5f});
-            ui::fitLabel(l, colW - 20.f);
-            l->setPosition({10.f, 13.f});
-            row->addChild(l);
+            auto row = ui::card({colW, 32.f}, c ? (num(r, "place") == 1 ? ui::Gold : ui::Accent) : i == 0 ? ui::Gold : i < 3 ? ui::Accent : ui::Edge, c || i < 3);
+            if (!c) {
+                auto pos = ui::label(std::to_string(i + 1), .34f, i == 0 ? ui::Gold : ui::Muted, true);
+                pos->setPosition({26.f, 16.5f});
+                row->addChild(pos);
+            }
+            auto name = ui::label(c ? fmt::format("{}   {}", num(r, "place") == 1 ? "Campeao" : "Vice", str(r, "name")) : str(r, "name"), .58f, ui::Text);
+            name->setAnchorPoint({0, .5f});
+            ui::fitLabel(name, colW * .55f);
+            name->setPosition({c ? 20.f : 44.f, 16.f});
+            row->addChild(name);
+            auto right = ui::label(c ? str(r, "tournament") : fmt::format("{} trof.   {} rate", num(r, "trophies"), num(r, "rating")), .5f, ui::Muted);
+            right->setAnchorPoint({1, .5f});
+            ui::fitLabel(right, colW * .4f);
+            right->setPosition({colW - 10.f, 16.f});
+            row->addChild(right);
             s->m_contentLayer->addChild(row);
             ++i;
+        }
+        if (rows.empty() && m_ranking.isObject()) {
+            auto e = ui::label(c ? "Nenhum trofeu ainda" : "Ninguem no ranking ainda", .55f, ui::Muted);
+            e->setPosition({x0 + colW / 2.f, win.height / 2.f});
+            m_view->addChild(e, 3);
         }
         s->m_contentLayer->updateLayout();
         s->scrollToTop();
@@ -357,130 +425,172 @@ void TourLayer::renderRanking() {
 
 void TourLayer::renderAccount(CCMenu* menu) {
     auto win = CCDirector::sharedDirector()->getWinSize();
-    float cx = win.width / 2.f, top = win.height - 90.f;
-    auto text = [&](std::string const& s, float y, float scale = .6f, ccColor3B c = ui::Text, bool big = false) {
+    float cx = win.width / 2.f, top = win.height - 92.f;
+    auto text = [&](CCNode* parent, std::string const& s, CCPoint at, float scale, ccColor3B c, bool big = false, float width = 0.f) {
         auto l = ui::label(s, scale, c, big);
-        ui::fitLabel(l, win.width - 60.f);
-        l->setPosition({cx, y});
-        m_view->addChild(l, 3);
+        if (width > 0) ui::fitLabel(l, width);
+        l->setPosition(at);
+        parent->addChild(l, 3);
+        return l;
     };
     if (me().isObject()) {
-        text(str(me(), "name"), top, .6f, ui::Text, true);
-        text(fmt::format("{}  |  Rate {}  |  {} trofeus  |  GDPS: {}", str(me(), "role") == "owner" ? "Dono" : str(me(), "role") == "staff" ? "Staff" : "Jogador",
-            num(me(), "rating"), num(me(), "trophies"), str(me(), "gdps_name")), top - 26.f, .6f, ui::Muted);
+        float w = std::min(420.f, win.width - 40.f), h = std::min(220.f, win.height - 120.f);
+        auto c = ui::card({w, h}, ui::Purple, false);
+        c->setPosition({cx, top - h / 2.f + 6.f});
+        m_view->addChild(c);
+        text(c, str(me(), "name"), {w / 2.f, h - 28.f}, .55f, ui::Text, true, w - 40.f);
+        auto role = str(me(), "role");
+        auto chip = ui::chip(role == "owner" ? "DONO" : role == "staff" ? "STAFF" : "JOGADOR", role == "player" ? ui::Accent : ui::Gold);
+        chip->setPosition({w / 2.f, h - 52.f});
+        c->addChild(chip);
+        char const* labels[] = {"RATE", "TROFEUS", "COPAS"};
         int mine = 0;
         for (auto const& t : arr(m_home, "tournaments")) if (flag(t, "mine")) ++mine;
-        text(mine ? fmt::format("Voce esta em {} copa(s): veja em Torneios.", mine) : std::string("Voce ainda nao esta em nenhuma copa aberta."), top - 52.f, .55f, ui::Accent);
-        auto b = ui::button("Sair da conta", 130.f, 26.f, this, menu_selector(TourLayer::onLogout), false);
-        b->setPosition({cx, 50.f});
-        menu->addChild(b);
+        long long values[] = {num(me(), "rating"), num(me(), "trophies"), mine};
+        float bw = (w - 60.f) / 3.f;
+        for (int i = 0; i < 3; ++i) {
+            auto box = ui::panel({bw, 54.f}, ui::Card2, ui::Edge, 10.f, 1.f);
+            box->setPosition({30.f + bw / 2.f + i * (bw + 0.f), h - 100.f});
+            c->addChild(box);
+            text(c, std::to_string(values[i]), {30.f + bw / 2.f + i * bw, h - 92.f}, .5f, i == 1 ? ui::Gold : ui::Text, true);
+            text(c, labels[i], {30.f + bw / 2.f + i * bw, h - 114.f}, .24f, ui::Muted, true);
+        }
+        text(c, fmt::format("Conta do GDPS: {}", str(me(), "gdps_name")), {w / 2.f, 44.f}, .55f, ui::Muted);
+        auto out = ui::button("Sair da conta", 120.f, 26.f, this, menu_selector(TourLayer::onLogout), Style::Ghost);
+        out->setPosition({cx, top - h + 26.f});
+        menu->addChild(out);
         return;
     }
-    if (!gdpsActive() || gdAccount().first <= 0) {
-        text("Entre na sua conta do GDPS GeoBR (Conta do GD) para participar.", top - 20.f, .6f, ui::Muted);
-    }
-    // 1. Pick the game and ask the Staff.
-    text("1. Escolha o jogo e peca para participar", top, .35f, ui::Accent, true);
+    // Left: ask to participate. Right: create the account / log in.
+    float colW = std::min(270.f, (win.width - 48.f) / 2.f), h = win.height - 110.f;
+    float lx = cx - colW / 2.f - 8.f, rx = cx + colW / 2.f + 8.f;
+    auto left = ui::card({colW, h}, ui::Purple, false);
+    left->setPosition({lx, 20.f + h / 2.f});
+    m_view->addChild(left);
+    auto right = ui::card({colW, h}, ui::Purple, false);
+    right->setPosition({rx, 20.f + h / 2.f});
+    m_view->addChild(right);
+    text(left, "1. PARTICIPAR", {colW / 2.f, h - 20.f}, .32f, ui::Accent, true);
+    text(right, "2. SUA CONTA", {colW / 2.f, h - 20.f}, .32f, ui::Accent, true);
+    bool gdps = gdpsActive() && gdAccount().first > 0;
+    if (!gdps) text(left, "Entre na sua conta do GDPS GeoBR primeiro", {colW / 2.f, h - 40.f}, .5f, ui::Bad, false, colW - 20.f);
+    float y = h - 64.f;
+    auto lm = menuOf(left);
     for (int i = 0; i < 3; ++i) {
-        auto b = ui::button(CategoryNames[i], 110.f, 26.f, this, menu_selector(TourLayer::onPickCategory), m_pickCategory == Categories[i]);
+        bool on = m_pickCategory == Categories[i];
+        auto node = CCNode::create();
+        node->setContentSize({colW - 30.f, 34.f});
+        auto bg = ui::panel({colW - 30.f, 34.f}, on ? ui::Card2 : ui::Card, on ? ui::Purple : ui::Edge, 10.f, on ? 1.5f : 1.f);
+        bg->setPosition({(colW - 30.f) / 2.f, 17.f});
+        node->addChild(bg);
+        auto t = ui::label(CategoryNames[i], .3f, on ? ui::Text : ui::Muted, true);
+        t->setAnchorPoint({0, .5f});
+        t->setPosition({12.f, 22.f});
+        node->addChild(t);
+        auto hint = ui::label(CategoryHints[i], .45f, ui::Muted);
+        hint->setAnchorPoint({0, .5f});
+        hint->setPosition({12.f, 9.f});
+        node->addChild(hint);
+        auto b = CCMenuItemSpriteExtra::create(node, this, menu_selector(TourLayer::onPickCategory));
         b->setTag(i);
-        b->setPosition({cx + (i - 1) * 118.f, top - 30.f});
-        menu->addChild(b);
+        b->setPosition({colW / 2.f, y});
+        lm->addChild(b);
+        y -= 40.f;
     }
-    float y = top - 60.f;
     if (m_pickCategory == "gamemode") {
         for (int i = 0; i < 8; ++i) {
-            auto b = ui::button(Gamemodes[i], 58.f, 22.f, this, menu_selector(TourLayer::onPickGamemode), m_pickGamemode == Gamemodes[i]);
+            auto b = ui::button(Gamemodes[i], (colW - 40.f) / 4.f, 20.f, this, menu_selector(TourLayer::onPickGamemode), m_pickGamemode == Gamemodes[i] ? Style::Primary : Style::Secondary);
             b->setTag(i);
-            b->setPosition({cx + (i - 3.5f) * 62.f, y});
-            menu->addChild(b);
+            b->setPosition({20.f + (colW - 40.f) / 8.f + (i % 4) * (colW - 40.f) / 4.f, y + 6.f - (i / 4) * 24.f});
+            lm->addChild(b);
         }
-        y -= 30.f;
+        y -= 46.f;
     }
-    auto req = ui::button("Pedir para participar", 190.f, 26.f, this, menu_selector(TourLayer::onRequest));
-    req->setPosition({cx, y});
-    menu->addChild(req);
+    auto req = ui::button("Pedir para participar", colW - 30.f, 28.f, this, menu_selector(TourLayer::onRequest), Style::Primary);
+    req->setPosition({colW / 2.f, y});
+    lm->addChild(req);
     y -= 26.f;
     bool approved = false;
     for (auto const& r : arr(m_mine, "requests")) {
         auto st = str(r, "status");
         if (st == "aprovado") approved = true;
-        text(fmt::format("Pedido {}: {}", categoryName(str(r, "category"), str(r, "gamemode")), st == "pendente" ? "esperando a Staff" : st == "aprovado" ? "APROVADO" : "recusado"),
-            y, .5f, st == "aprovado" ? ui::Good : st == "recusado" ? ui::Bad : ui::Muted);
-        y -= 16.f;
-        if (y < 120.f) break;
+        if (y < 20.f) continue;
+        text(left, fmt::format("{}: {}", categoryName(str(r, "category"), str(r, "gamemode")), st == "pendente" ? "esperando a Staff" : st == "aprovado" ? "aprovado!" : "recusado"),
+            {colW / 2.f, y}, .5f, st == "aprovado" ? ui::Good : st == "recusado" ? ui::Bad : ui::Muted, false, colW - 20.f);
+        y -= 15.f;
     }
-    // 2. Create the account (after approval) or 3. log in.
-    m_in1 = TextInput::create(150.f, "Nome na Copa", "chatFont.fnt");
+    text(right, approved ? "Aprovado! Escolha nome e senha." : "Depois da aprovacao, crie sua conta.", {colW / 2.f, h - 44.f}, .5f, approved ? ui::Good : ui::Muted, false, colW - 20.f);
+    m_in1 = ui::input(right, {colW / 2.f, h - 78.f}, colW - 30.f, "Nome na Copa");
     m_in1->setMaxCharCount(20);
-    m_in1->setPosition({cx - 160.f, 84.f});
-    m_view->addChild(m_in1, 4);
-    m_in2 = TextInput::create(150.f, "Senha", "chatFont.fnt");
+    if (approved && !str(m_mine, "gdps_name").empty()) m_in1->setString(str(m_mine, "gdps_name"));
+    m_in2 = ui::input(right, {colW / 2.f, h - 114.f}, colW - 30.f, "Senha (6+)");
     m_in2->setPasswordMode(true);
     m_in2->setMaxCharCount(40);
-    m_in2->setPosition({cx, 84.f});
-    m_view->addChild(m_in2, 4);
-    auto reg = ui::button(approved ? "Criar conta" : "Criar conta (apos aprovar)", 150.f, 26.f, this, menu_selector(TourLayer::onRegister), approved);
-    reg->setPosition({cx + 160.f, 96.f});
-    menu->addChild(reg);
-    auto login = ui::button("Entrar", 150.f, 26.f, this, menu_selector(TourLayer::onLogin), false);
-    login->setPosition({cx + 160.f, 66.f});
-    menu->addChild(login);
-    text("2. Aprovado? Escolha nome e senha e crie a conta. Ja tem conta? Entrar.", 46.f, .5f, ui::Muted);
+    auto rm = menuOf(right);
+    auto reg = ui::button("Criar conta", colW - 30.f, 28.f, this, menu_selector(TourLayer::onRegister), approved ? Style::Primary : Style::Secondary);
+    reg->setPosition({colW / 2.f, h - 150.f});
+    rm->addChild(reg);
+    auto login = ui::button("Ja tenho conta: Entrar", colW - 30.f, 28.f, this, menu_selector(TourLayer::onLogin), Style::Secondary);
+    login->setPosition({colW / 2.f, h - 184.f});
+    rm->addChild(login);
+    (void)menu;
 }
 
 void TourLayer::renderStaff(CCMenu* menu) {
     auto win = CCDirector::sharedDirector()->getWinSize();
-    float cx = win.width / 2.f, top = win.height - 86.f;
-    char const* subs[] = {"Criar copa", "Pedidos", "Staff"};
+    float cx = win.width / 2.f, top = win.height - 98.f;
+    char const* subs[] = {"Criar copa", "Pedidos", "Equipe"};
     for (int i = 0; i < 3; ++i) {
-        auto b = ui::button(subs[i], 110.f, 22.f, this, menu_selector(TourLayer::onStaffTab), i == m_staffTab);
+        auto b = ui::button(subs[i], 104.f, 24.f, this, menu_selector(TourLayer::onStaffTab), i == m_staffTab ? Style::Primary : Style::Secondary);
         b->setTag(i);
-        b->setPosition({cx + (i - 1) * 118.f, top});
+        b->setPosition({cx + (i - 1) * 110.f, top});
         menu->addChild(b);
     }
-    auto text = [&](std::string const& s, CCPoint at, float scale = .55f, ccColor3B c = ui::Muted) {
-        auto l = ui::label(s, scale, c);
-        ui::fitLabel(l, win.width - 60.f);
-        l->setPosition(at);
-        m_view->addChild(l, 3);
-    };
     if (m_staffTab == 0) {
-        m_in1 = TextInput::create(220.f, "Nome da copa", "chatFont.fnt");
+        float w = std::min(460.f, win.width - 40.f), h = top - 34.f;
+        auto c = ui::card({w, h}, ui::Purple, false);
+        c->setPosition({cx, 18.f + h / 2.f});
+        m_view->addChild(c);
+        auto cm = menuOf(c);
+        auto lbl = [&](std::string const& s, float y) { auto l = ui::label(s, .26f, ui::Muted, true); l->setAnchorPoint({0, .5f}); l->setPosition({18.f, y}); c->addChild(l, 3); };
+        float y = h - 18.f;
+        lbl("NOME", y);
+        m_in1 = ui::input(c, {w / 2.f, y - 22.f}, w - 36.f, "Ex: Copa GeoBR de Dezembro");
         m_in1->setMaxCharCount(40);
-        m_in1->setPosition({cx, top - 32.f});
-        m_view->addChild(m_in1, 4);
+        y -= 52.f;
+        lbl("JOGO", y);
         for (int i = 0; i < 3; ++i) {
-            auto b = ui::button(CategoryNames[i], 100.f, 22.f, this, menu_selector(TourLayer::onNewCategory), m_newCategory == Categories[i]);
+            auto b = ui::button(CategoryNames[i], (w - 48.f) / 3.f, 24.f, this, menu_selector(TourLayer::onNewCategory), m_newCategory == Categories[i] ? Style::Primary : Style::Secondary);
             b->setTag(i);
-            b->setPosition({cx + (i - 1) * 106.f, top - 62.f});
-            menu->addChild(b);
+            b->setPosition({18.f + (w - 48.f) / 6.f + i * ((w - 48.f) / 3.f + 6.f), y - 20.f});
+            cm->addChild(b);
         }
-        float y = top - 88.f;
+        y -= 46.f;
         if (m_newCategory == "gamemode") {
             for (int i = 0; i < 8; ++i) {
-                auto b = ui::button(Gamemodes[i], 56.f, 20.f, this, menu_selector(TourLayer::onNewGamemode), m_newGamemode == Gamemodes[i]);
+                float bw = (w - 36.f) / 8.f;
+                auto b = ui::button(Gamemodes[i], bw - 4.f, 20.f, this, menu_selector(TourLayer::onNewGamemode), m_newGamemode == Gamemodes[i] ? Style::Primary : Style::Secondary);
                 b->setTag(i);
-                b->setPosition({cx + (i - 3.5f) * 60.f, y});
-                menu->addChild(b);
+                b->setPosition({18.f + bw / 2.f + i * bw, y - 4.f});
+                cm->addChild(b);
             }
-            y -= 26.f;
+            y -= 28.f;
         }
+        lbl("JOGADORES", y);
         int sizes[] = {4, 8, 16, 32};
         for (int i = 0; i < 4; ++i) {
-            auto b = ui::button(fmt::format("{} jogadores", sizes[i]), 100.f, 22.f, this, menu_selector(TourLayer::onNewSize), m_newSize == sizes[i]);
+            auto b = ui::button(std::to_string(sizes[i]), 56.f, 24.f, this, menu_selector(TourLayer::onNewSize), m_newSize == sizes[i] ? Style::Primary : Style::Secondary);
             b->setTag(sizes[i]);
-            b->setPosition({cx + (i - 1.5f) * 106.f, y});
-            menu->addChild(b);
+            b->setPosition({140.f + i * 62.f, y});
+            cm->addChild(b);
         }
-        m_in3 = TextInput::create(300.f, "IDs dos levels (GDPS), separados por virgula", "chatFont.fnt");
-        m_in3->setFilter("0123456789,");
-        m_in3->setPosition({cx, y - 32.f});
-        m_view->addChild(m_in3, 4);
-        auto b = ui::button("Criar copa", 160.f, 28.f, this, menu_selector(TourLayer::onCreate));
-        b->setPosition({cx, y - 66.f});
-        menu->addChild(b);
-        text("Os aprovados entram sozinhos na arvore da copa do jogo deles.", {cx, y - 92.f});
+        y -= 30.f;
+        lbl("LEVELS (IDs DO GDPS)", y);
+        m_in3 = ui::input(c, {w / 2.f, y - 22.f}, w - 36.f, "Ex: 128, 129, 140");
+        m_in3->setFilter("0123456789, ");
+        auto b = ui::button("Criar copa", 160.f, 30.f, this, menu_selector(TourLayer::onCreate), Style::Primary);
+        b->setPosition({w / 2.f, std::max(22.f, y - 60.f)});
+        cm->addChild(b);
         return;
     }
     if (!m_staff.isObject()) {
@@ -494,114 +604,132 @@ void TourLayer::renderStaff(CCMenu* menu) {
                 self->render();
             });
     }
-    CCSize size {std::min(480.f, win.width - 40.f), m_staffTab == 2 ? win.height - 170.f : win.height - 130.f};
-    auto s = list(size, {(win.width - size.width) / 2.f, m_staffTab == 2 ? 60.f : 22.f});
+    bool owner = str(me(), "role") == "owner";
+    float bottom = m_staffTab == 2 && owner ? 64.f : 18.f;
+    CCSize size {std::min(500.f, win.width - 32.f), top - 20.f - bottom};
+    auto s = list(size, {(win.width - size.width) / 2.f, bottom});
     auto rows = arr(m_staff, m_staffTab == 1 ? "requests" : "staff");
     for (auto const& r : rows) {
-        auto row = CCNode::create();
-        row->setContentSize({size.width, 34.f});
-        row->setAnchorPoint({.5f, .5f});
-        auto bg = ui::panel({size.width - 4.f, 32.f}, ui::Panel, ui::Line, 8.f, 1.f);
-        bg->setPosition({size.width / 2.f, 17.f});
-        row->addChild(bg);
-        auto l = ui::label(m_staffTab == 1 ? fmt::format("{}  -  {}", str(r, "gdps_name"), categoryName(str(r, "category"), str(r, "gamemode")))
-                                           : fmt::format("{}  ({})", str(r, "name"), str(r, "role") == "owner" ? "Dono" : "Staff"), .55f);
+        auto c = ui::card({size.width, 46.f}, m_staffTab == 1 ? ui::Good : (str(r, "role") == "owner" ? ui::Gold : ui::Accent));
+        auto l = ui::label(m_staffTab == 1 ? str(r, "gdps_name") : str(r, "name"), .36f, ui::Text, true);
         l->setAnchorPoint({0, .5f});
-        ui::fitLabel(l, size.width - 200.f);
-        l->setPosition({12.f, 17.f});
-        row->addChild(l);
+        ui::fitLabel(l, size.width - 220.f);
+        l->setPosition({22.f, 29.f});
+        c->addChild(l);
+        auto sub = ui::label(m_staffTab == 1 ? categoryName(str(r, "category"), str(r, "gamemode")) : (str(r, "role") == "owner" ? std::string("Dono") : std::string("Staff")), .5f, ui::Muted);
+        sub->setAnchorPoint({0, .5f});
+        sub->setPosition({22.f, 13.f});
+        c->addChild(sub);
         if (m_staffTab == 1) {
-            auto m = CCMenu::create();
-            m->setPosition({0, 0});
+            auto m = menuOf(c);
             for (int k = 0; k < 2; ++k) {
-                auto b = ui::button(k ? "Aprovar" : "Recusar", 80.f, 22.f, this, menu_selector(TourLayer::onDecide), k == 1);
+                auto b = ui::button(k ? "Aprovar" : "Recusar", 84.f, 26.f, this, menu_selector(TourLayer::onDecide), k ? Style::Primary : Style::Danger);
                 b->setTag(static_cast<int>(num(r, "id")) * (k ? 1 : -1));
-                b->setPosition({size.width - (k ? 50.f : 136.f), 17.f});
+                b->setPosition({size.width - (k ? 54.f : 146.f), 23.f});
                 m->addChild(b);
             }
-            row->addChild(m);
         }
-        s->m_contentLayer->addChild(row);
+        s->m_contentLayer->addChild(c);
     }
-    if (rows.empty() && m_staff.isObject()) text(m_staffTab == 1 ? "Nenhum pedido esperando." : "Sem Staff ainda.", {cx, win.height / 2.f});
+    if (rows.empty() && m_staff.isObject()) {
+        auto e = ui::label(m_staffTab == 1 ? "Nenhum pedido esperando" : "So voce na equipe por enquanto", .6f, ui::Muted);
+        e->setPosition({cx, (top + bottom) / 2.f});
+        m_view->addChild(e, 3);
+    }
     s->m_contentLayer->updateLayout();
     s->scrollToTop();
-    if (m_staffTab == 2 && str(me(), "role") == "owner") {
-        m_in1 = TextInput::create(170.f, "Nome na Copa", "chatFont.fnt");
-        m_in1->setPosition({cx - 150.f, 34.f});
-        m_view->addChild(m_in1, 4);
+    if (m_staffTab == 2 && owner) {
+        m_in1 = ui::input(m_view, {cx - 130.f, 34.f}, 190.f, "Nome da pessoa na Copa");
         for (int k = 0; k < 2; ++k) {
-            auto b = ui::button(k ? "Tirar da Staff" : "Tornar Staff", 120.f, 24.f, this, menu_selector(TourLayer::onRole), k == 0);
+            auto b = ui::button(k ? "Tirar" : "Tornar Staff", k ? 70.f : 110.f, 26.f, this, menu_selector(TourLayer::onRole), k ? Style::Danger : Style::Primary);
             b->setTag(k);
-            b->setPosition({cx + 10.f + k * 128.f, 34.f});
+            b->setPosition({cx + (k ? 150.f : 50.f), 34.f});
             menu->addChild(b);
         }
     }
 }
 
-void TourLayer::renderBracket(CCMenu* menu) {
+void TourLayer::renderBracket(CCMenu*) {
     auto win = CCDirector::sharedDirector()->getWinSize();
     auto t = m_data.get("tournament") ? m_data["tournament"] : matjson::Value();
-    auto title = ui::label(t.isObject() ? fmt::format("{}  -  {}", str(t, "name"), categoryName(str(t, "category"), str(t, "gamemode"))) : std::string("Carregando..."), .38f, ui::Text, true);
-    ui::fitLabel(title, win.width - 80.f);
-    title->setPosition({win.width / 2.f, win.height - 52.f});
-    m_view->addChild(title);
+    if (t.isObject()) {
+        auto title = ui::label(str(t, "name"), .42f, ui::Text, true);
+        ui::fitLabel(title, win.width - 260.f);
+        title->setPosition({win.width / 2.f, win.height - 62.f});
+        m_view->addChild(title);
+        auto chip = ui::chip(fmt::format("{}  |  {}", categoryName(str(t, "category"), str(t, "gamemode")), statusName(str(t, "status"))), statusColor(str(t, "status")));
+        chip->setPosition({win.width / 2.f, win.height - 80.f});
+        m_view->addChild(chip);
+    }
     auto matches = arr(m_data, "matches");
-    if (matches.empty()) return;
-    int rounds = 0;
-    for (auto const& m : matches) rounds = std::max<int>(rounds, static_cast<int>(num(m, "round")));
-    int first = 0;
-    for (auto const& m : matches) if (num(m, "round") == 1) ++first;
-    float viewH = win.height - 86.f, gap = 46.f;
-    float contentH = std::max(viewH, first * gap + 10.f);
-    float colW = std::min(170.f, (win.width - 30.f) / rounds), bw = colW - 18.f, bh = 34.f;
+    if (matches.empty()) {
+        auto l = ui::label("Carregando...", .6f, ui::Muted);
+        l->setPosition(win / 2);
+        m_view->addChild(l);
+        return;
+    }
+    int rounds = 0, first = 0;
+    for (auto const& m : matches) { rounds = std::max<int>(rounds, static_cast<int>(num(m, "round"))); if (num(m, "round") == 1) ++first; }
+    float viewH = win.height - 110.f, gap = 50.f;
+    float contentH = std::max(viewH, first * gap + 24.f);
+    float colW = std::min(180.f, (win.width - 30.f) / rounds), bw = colW - 22.f, bh = 38.f;
+    float offsetX = std::max(0.f, (win.width - 20.f - colW * rounds) / 2.f);
     auto scroll = ScrollLayer::create({win.width - 20.f, viewH}, true, true);
     scroll->setAnchorPoint({0, 0});
-    scroll->setPosition({10.f, 20.f});
+    scroll->setPosition({10.f, 18.f});
     m_view->addChild(scroll, 2);
     auto content = scroll->m_contentLayer;
     content->setContentSize({win.width - 20.f, contentH});
     auto lines = CCDrawNode::create();
     content->addChild(lines, 0);
-    auto bmenu = CCMenu::create();
-    bmenu->setPosition({0, 0});
-    content->addChild(bmenu, 2);
+    auto bmenu = menuOf(content, 2);
     std::map<std::pair<int, int>, CCPoint> at;
+    ccColor4F lc {ui::Purple.r / 255.f, ui::Purple.g / 255.f, ui::Purple.b / 255.f, .55f};
     for (int r = 1; r <= rounds; ++r) {
+        float x = offsetX + 10.f + (r - 1) * colW + bw / 2.f;
+        auto head = ui::chip(r == rounds ? std::string("FINAL") : r == rounds - 1 ? std::string("SEMIFINAL") : fmt::format("RODADA {}", r), r == rounds ? ui::Gold : ui::Accent);
+        head->setPosition({x, contentH - 10.f});
+        content->addChild(head, 3);
         for (auto const& m : matches) {
             if (num(m, "round") != r) continue;
             int slot = static_cast<int>(num(m, "slot"));
-            float x = 6.f + (r - 1) * colW + bw / 2.f, y;
-            if (r == 1) y = contentH - 8.f - (slot + .5f) * gap;
-            else y = (at[{r - 1, slot * 2}].y + at[{r - 1, slot * 2 + 1}].y) / 2.f;
+            float y = r == 1 ? contentH - 30.f - (slot + .5f) * gap : (at[{r - 1, slot * 2}].y + at[{r - 1, slot * 2 + 1}].y) / 2.f;
             at[{r, slot}] = CCPoint{x, y};
             if (r > 1) for (int k = 0; k < 2; ++k) {
                 auto c = at[{r - 1, slot * 2 + k}];
-                float mx = c.x + bw / 2.f + 9.f;
-                ccColor4F lc {ui::Line.r / 255.f, ui::Line.g / 255.f, ui::Line.b / 255.f, .7f};
-                lines->drawSegment({c.x + bw / 2.f, c.y}, {mx, c.y}, .8f, lc);
-                lines->drawSegment({mx, c.y}, {mx, y}, .8f, lc);
-                lines->drawSegment({mx, y}, {x - bw / 2.f, y}, .8f, lc);
+                float mx = c.x + bw / 2.f + 11.f;
+                lines->drawSegment({c.x + bw / 2.f, c.y}, {mx, c.y}, .9f, lc);
+                lines->drawSegment({mx, c.y}, {mx, y}, .9f, lc);
+                lines->drawSegment({mx, y}, {x - bw / 2.f, y}, .9f, lc);
             }
+            bool live = str(m, "status") == "ao_vivo";
             auto box = CCNode::create();
             box->setContentSize({bw, bh});
-            bool live = str(m, "status") == "ao_vivo";
-            auto bg = ui::panel({bw, bh}, ui::Panel, live ? ui::Bad : ui::Line, 6.f, live ? 1.5f : 1.f);
+            auto bg = ui::panel({bw, bh}, ui::Card, live ? ui::Bad : ui::Edge, 8.f, live ? 1.5f : 1.f);
             bg->setPosition({bw / 2.f, bh / 2.f});
             box->addChild(bg);
+            auto sep = ui::panel({bw - 12.f, 1.f}, ui::Edge, ui::Edge, 0.f, 0.f);
+            sep->setPosition({bw / 2.f, bh / 2.f});
+            box->addChild(sep);
             for (int k = 0; k < 2; ++k) {
                 auto p = m[k ? "p2" : "p1"];
                 bool has = p.isObject();
                 bool won = has && num(m, "winner") == num(p, "id");
-                auto l = ui::label(has ? str(p, "name") : std::string("--"), .45f, won ? ui::Gold : has ? ui::Text : ui::Muted);
+                float ry = k ? bh * .26f : bh * .74f;
+                if (won) {
+                    auto hl = ui::panel({bw - 4.f, bh / 2.f - 3.f}, ui::Purple, ui::Purple, 6.f, 0.f, .28f);
+                    hl->setPosition({bw / 2.f, ry});
+                    box->addChild(hl);
+                }
+                auto l = ui::label(has ? str(p, "name") : std::string("a definir"), .5f, won ? ui::Gold : has ? ui::Text : ui::Muted);
                 l->setAnchorPoint({0, .5f});
-                ui::fitLabel(l, bw - 34.f);
-                l->setPosition({6.f, k ? 9.f : 25.f});
+                ui::fitLabel(l, bw - 38.f);
+                l->setPosition({8.f, ry});
                 box->addChild(l);
                 if (has) {
-                    auto rt = ui::label(std::to_string(num(p, "rating")), .4f, ui::Accent);
+                    auto rt = ui::label(std::to_string(num(p, "rating")), .45f, ui::Accent);
                     rt->setAnchorPoint({1, .5f});
-                    rt->setPosition({bw - 5.f, k ? 9.f : 25.f});
+                    rt->setPosition({bw - 7.f, ry});
                     box->addChild(rt);
                 }
             }
@@ -610,77 +738,87 @@ void TourLayer::renderBracket(CCMenu* menu) {
             b->setPosition({x, y});
             bmenu->addChild(b);
         }
-        auto head = ui::label(r == rounds ? std::string("Final") : r == rounds - 1 ? std::string("Semifinal") : fmt::format("Rodada {}", r), .45f, ui::Muted);
-        head->setPosition({6.f + (r - 1) * colW + bw / 2.f, contentH - 2.f});
-        content->addChild(head, 3);
     }
     scroll->scrollToTop();
-    if (isStaff() && t.isObject() && str(t, "status") == "inscricoes") status("Staff: toque numa partida para definir o level, ao vivo e o vencedor.");
-    (void)menu;
+    if (isStaff()) status("Toque numa partida para definir o level, ligar o ao vivo e marcar o vencedor.");
 }
 
 void TourLayer::renderLive(CCMenu* menu) {
     auto win = CCDirector::sharedDirector()->getWinSize();
     auto m = m_data.get("match") ? m_data["match"] : matjson::Value();
     if (!m.isObject()) { auto l = ui::label("Carregando partida...", .6f, ui::Muted); l->setPosition(win / 2); m_view->addChild(l); return; }
-    auto title = ui::label(fmt::format("{}  |  rodada {}  |  {}", str(m, "tournament"), num(m, "round"), statusName(str(m, "status"))), .55f, str(m, "status") == "ao_vivo" ? ui::Bad : ui::Muted);
-    title->setPosition({win.width / 2.f, win.height - 52.f});
-    m_view->addChild(title);
-    float half = std::min(260.f, win.width / 2.f - 20.f);
+    bool live = str(m, "status") == "ao_vivo";
+    auto chip = ui::chip(fmt::format("{}  |  RODADA {}  |  {}", str(m, "tournament"), num(m, "round"), statusName(str(m, "status"))), live ? ui::Bad : ui::Muted);
+    chip->setPosition({win.width / 2.f, win.height - 62.f});
+    m_view->addChild(chip);
+    if (live) chip->runAction(CCRepeatForever::create(CCSequence::create(CCFadeTo::create(.7f, 140), CCFadeTo::create(.7f, 255), nullptr)));
+    float half = std::min(250.f, win.width / 2.f - 30.f);
     for (int k = 0; k < 2; ++k) {
         auto id = num(m, k ? "p2_id" : "p1_id");
-        matjson::Value live;
-        for (auto const& l : arr(m_data, "live")) if (num(l, "player") == id) live = l;
-        float cx = win.width / 2.f + (k ? 1 : -1) * (half / 2.f + 6.f), y = win.height - 104.f;
-        auto bg = ui::panel({half, 70.f}, ui::Panel, num(m, "winner") && num(m, "winner") == id ? ui::Gold : ui::Line, 10.f, 1.f);
-        bg->setPosition({cx, y});
-        m_view->addChild(bg);
-        auto name = ui::label(str(m, k ? "p2" : "p1", "?"), .42f, ui::Text, true);
-        ui::fitLabel(name, half - 20.f);
-        name->setPosition({cx, y + 20.f});
-        m_view->addChild(name);
-        float best = live.isObject() ? static_cast<float>(num(live, "best")) : 0.f;
-        auto track = ui::panel({half - 30.f, 10.f}, ui::Bg, ui::Line, 5.f, .8f);
-        track->setPosition({cx, y - 2.f});
-        m_view->addChild(track);
+        matjson::Value lv;
+        for (auto const& l : arr(m_data, "live")) if (num(l, "player") == id) lv = l;
+        bool won = num(m, "winner") && num(m, "winner") == id;
+        float cx = win.width / 2.f + (k ? 1 : -1) * (half / 2.f + 14.f), y = win.height - 118.f;
+        auto c = ui::card({half, 78.f}, won ? ui::Gold : k ? ui::Accent : ui::Purple);
+        c->setPosition({cx, y});
+        m_view->addChild(c);
+        auto name = ui::label(str(m, k ? "p2" : "p1", "?"), .4f, won ? ui::Gold : ui::Text, true);
+        ui::fitLabel(name, half - 40.f);
+        name->setPosition({half / 2.f, 58.f});
+        c->addChild(name);
+        float best = lv.isObject() ? static_cast<float>(num(lv, "best")) : 0.f;
+        float bw = half - 40.f;
+        auto track = ui::panel({bw, 12.f}, ui::Bg, ui::Edge, 6.f, 1.f);
+        track->setPosition({half / 2.f, 36.f});
+        c->addChild(track);
         if (best > 0) {
-            float w = std::max(10.f, (half - 30.f) * best / 100.f);
-            auto fill = ui::panel({w, 10.f}, ui::Line, ui::Accent, 5.f, 0.f);
-            fill->setPosition({cx - (half - 30.f) / 2.f + w / 2.f, y - 2.f});
-            m_view->addChild(fill);
+            float w = std::max(12.f, bw * best / 100.f);
+            auto fill = ui::panel({w, 12.f}, won ? ui::Gold : ui::Purple, ui::Accent, 6.f, 0.f);
+            fill->setPosition({half / 2.f - bw / 2.f + w / 2.f, 36.f});
+            c->addChild(fill);
         }
-        auto info = ui::label(live.isObject() ? fmt::format("Melhor {}%  |  agora {}%{}  |  {} tentativas", num(live, "best"), num(live, "percent"),
-            flag(live, "fresh") ? " (jogando)" : "", num(live, "attempts")) : std::string("Ainda nao jogou"), .48f, ui::Muted);
-        ui::fitLabel(info, half - 16.f);
-        info->setPosition({cx, y - 22.f});
-        m_view->addChild(info);
+        auto info = ui::label(lv.isObject() ? fmt::format("{}%  melhor   |   {}% agora{}   |   {} tent.", num(lv, "best"), num(lv, "percent"), flag(lv, "fresh") ? " (jogando)" : "", num(lv, "attempts"))
+                                            : std::string("ainda nao jogou"), .48f, flag(lv, "fresh") ? ui::Good : ui::Muted);
+        ui::fitLabel(info, half - 24.f);
+        info->setPosition({half / 2.f, 16.f});
+        c->addChild(info);
     }
+    auto vs = ui::label("VS", .4f, ui::Accent, true);
+    vs->setPosition({win.width / 2.f, win.height - 118.f});
+    m_view->addChild(vs, 3);
     // Chat.
-    CCSize chatSize {std::min(520.f, win.width - 40.f), win.height - 210.f};
-    auto chatBg = ui::panel({chatSize.width + 6.f, chatSize.height + 6.f}, ui::Panel, ui::Line, 10.f, 1.f);
-    chatBg->setPosition({win.width / 2.f, 52.f + chatSize.height / 2.f});
-    m_view->addChild(chatBg);
-    float y = 52.f + chatSize.height - 12.f;
-    int start = std::max(0, static_cast<int>(m_chat.size()) - static_cast<int>(chatSize.height / 15.f));
+    float cw = std::min(540.f, win.width - 32.f), ch = win.height - 228.f;
+    auto chat = ui::card({cw, ch}, ui::Purple, false);
+    chat->setPosition({win.width / 2.f, 56.f + ch / 2.f});
+    m_view->addChild(chat);
+    auto head = ui::label("CHAT", .26f, ui::Muted, true);
+    head->setAnchorPoint({0, .5f});
+    head->setPosition({14.f, ch - 12.f});
+    chat->addChild(head);
+    float y = ch - 30.f;
+    int start = std::max(0, static_cast<int>(m_chat.size()) - static_cast<int>((ch - 36.f) / 16.f));
     for (int i = start; i < static_cast<int>(m_chat.size()); ++i) {
-        auto l = ui::label(fmt::format("{}: {}", str(m_chat[i], "name"), str(m_chat[i], "body")), .5f, ui::Text);
-        l->setAnchorPoint({0, .5f});
-        ui::fitLabel(l, chatSize.width - 16.f);
-        l->setPosition({(win.width - chatSize.width) / 2.f + 6.f, y});
-        m_view->addChild(l, 3);
-        y -= 15.f;
+        auto n = ui::label(str(m_chat[i], "name") + ":", .55f, ui::Accent);
+        n->setAnchorPoint({0, .5f});
+        n->setPosition({14.f, y});
+        chat->addChild(n);
+        auto b = ui::label(str(m_chat[i], "body"), .55f, ui::Text);
+        b->setAnchorPoint({0, .5f});
+        ui::fitLabel(b, cw - 34.f - n->getScaledContentWidth());
+        b->setPosition({20.f + n->getScaledContentWidth(), y});
+        chat->addChild(b);
+        y -= 16.f;
     }
-    if (m_chat.empty()) { auto l = ui::label("Sem mensagens ainda. Mande a primeira!", .5f, ui::Muted); l->setPosition({win.width / 2.f, 52.f + chatSize.height / 2.f}); m_view->addChild(l, 3); }
-    m_in1 = TextInput::create(std::min(380.f, win.width - 150.f), me().isObject() ? "Mensagem" : "Entre na sua conta da Copa para falar", "chatFont.fnt");
+    if (m_chat.empty()) { auto l = ui::label("Sem mensagens. Mande a primeira!", .55f, ui::Muted); l->setPosition({cw / 2.f, ch / 2.f}); chat->addChild(l); }
+    float iw = std::min(400.f, win.width - 150.f);
+    m_in1 = ui::input(m_view, {win.width / 2.f - 48.f, 32.f}, iw, me().isObject() ? "Escreva uma mensagem" : "Entre na sua conta da Copa para falar");
     m_in1->setMaxCharCount(160);
-    m_in1->setPosition({win.width / 2.f - 50.f, 30.f});
-    m_view->addChild(m_in1, 4);
-    auto send = ui::button("Enviar", 80.f, 24.f, this, menu_selector(TourLayer::onSend));
-    send->setPosition({win.width / 2.f + std::min(380.f, win.width - 150.f) / 2.f, 30.f});
+    auto send = ui::button("Enviar", 84.f, 28.f, this, menu_selector(TourLayer::onSend), Style::Primary);
+    send->setPosition({win.width / 2.f - 48.f + iw / 2.f + 50.f, 32.f});
     menu->addChild(send);
     if (num(m, "level_id")) {
-        auto play = ui::button(fmt::format("Level {}", num(m, "level_id")), 110.f, 22.f, this, menu_selector(TourLayer::onPlayLevel), false);
-        play->setPosition({win.width - 70.f, win.height - 52.f});
+        auto play = ui::button(fmt::format("Jogar level {}", num(m, "level_id")), 130.f, 24.f, this, menu_selector(TourLayer::onPlayLevel), Style::Secondary);
+        play->setPosition({win.width - 85.f, win.height - 62.f});
         menu->addChild(play);
     }
 }
@@ -732,9 +870,10 @@ void TourLayer::act(std::string action, matjson::Value payload, std::string done
 
 void TourLayer::keyBackClicked() { onBack(nullptr); }
 void TourLayer::onBack(CCObject*) {
-    if (m_screen != Screen::Tab) { m_screen = Screen::Tab; m_chat.clear(); m_lastChat = 0; refreshHome(); render(); return; }
+    if (m_screen != Screen::Tab) { m_screen = Screen::Tab; m_chat.clear(); m_lastChat = 0; status(""); refreshHome(); render(); return; }
     CCDirector::sharedDirector()->popSceneWithTransition(.3f, PopTransition::kPopTransitionFade);
 }
+void TourLayer::onGoAccount(CCObject*) { m_screen = Screen::Tab; m_tab = 3; status(""); render(); }
 void TourLayer::onTab(CCObject* s) { m_tab = s->getTag(); m_staff = matjson::Value(); if (m_tab == 2) m_ranking = matjson::Value(); status(""); render(); }
 void TourLayer::onStaffTab(CCObject* s) { m_staffTab = s->getTag(); m_staff = matjson::Value(); render(); }
 
@@ -742,6 +881,7 @@ void TourLayer::onOpenTournament(CCObject* s) {
     m_tournament = s->getTag();
     m_screen = Screen::Bracket;
     m_data = matjson::Value();
+    status("");
     render();
     WeakRef<TourLayer> weak = this;
     m_dataCall.rpc("geobr_tour_tournament", matjson::makeObject({{"p_id", m_tournament}}), [weak](Reply r) {
@@ -759,6 +899,7 @@ void TourLayer::onOpenLive(CCObject* s) {
     m_data = matjson::Value();
     m_chat.clear();
     m_lastChat = 0;
+    status("");
     render();
     poll(0);
 }
@@ -786,9 +927,27 @@ void TourLayer::onMatch(CCObject* s) {
 
 void TourLayer::onPickCategory(CCObject* s) { m_pickCategory = Categories[std::clamp(s->getTag(), 0, 2)]; render(); }
 void TourLayer::onPickGamemode(CCObject* s) { m_pickGamemode = Gamemodes[std::clamp(s->getTag(), 0, 7)]; render(); }
-void TourLayer::onNewCategory(CCObject* s) { std::string keep = m_in1 ? m_in1->getString() : ""; m_newCategory = Categories[std::clamp(s->getTag(), 0, 2)]; render(); if (m_in1) m_in1->setString(keep); }
-void TourLayer::onNewGamemode(CCObject* s) { std::string keep = m_in1 ? m_in1->getString() : ""; m_newGamemode = Gamemodes[std::clamp(s->getTag(), 0, 7)]; render(); if (m_in1) m_in1->setString(keep); }
-void TourLayer::onNewSize(CCObject* s) { std::string keep = m_in1 ? m_in1->getString() : ""; m_newSize = s->getTag(); render(); if (m_in1) m_in1->setString(keep); }
+void TourLayer::onNewCategory(CCObject* s) {
+    std::string a = m_in1 ? m_in1->getString() : "", b = m_in3 ? m_in3->getString() : "";
+    m_newCategory = Categories[std::clamp(s->getTag(), 0, 2)];
+    render();
+    if (m_in1) m_in1->setString(a);
+    if (m_in3) m_in3->setString(b);
+}
+void TourLayer::onNewGamemode(CCObject* s) {
+    std::string a = m_in1 ? m_in1->getString() : "", b = m_in3 ? m_in3->getString() : "";
+    m_newGamemode = Gamemodes[std::clamp(s->getTag(), 0, 7)];
+    render();
+    if (m_in1) m_in1->setString(a);
+    if (m_in3) m_in3->setString(b);
+}
+void TourLayer::onNewSize(CCObject* s) {
+    std::string a = m_in1 ? m_in1->getString() : "", b = m_in3 ? m_in3->getString() : "";
+    m_newSize = s->getTag();
+    render();
+    if (m_in1) m_in1->setString(a);
+    if (m_in3) m_in3->setString(b);
+}
 
 void TourLayer::onRequest(CCObject*) {
     auto [account, gjp2] = gdAccount();
@@ -833,7 +992,7 @@ void TourLayer::onLogin(CCObject*) {
     });
 }
 
-void TourLayer::onLogout(CCObject*) { setToken(""); m_tab = 3; refreshHome(); render(); }
+void TourLayer::onLogout(CCObject*) { setToken(""); m_tab = 3; m_triedAuto = true; refreshHome(); render(); }
 
 void TourLayer::onCreate(CCObject*) {
     act("create", matjson::makeObject({{"name", m_in1 ? m_in1->getString() : std::string()}, {"category", m_newCategory}, {"gamemode", m_newGamemode},
@@ -863,9 +1022,7 @@ void TourLayer::onSend(CCObject*) {
 
 void TourLayer::onPlayLevel(CCObject*) {
     auto m = m_data.get("match") ? m_data["match"] : matjson::Value();
-    if (!m.isObject() || !num(m, "level_id")) return;
-    auto search = GJSearchObject::create(SearchType::Search, std::to_string(num(m, "level_id")));
-    CCDirector::sharedDirector()->pushScene(CCTransitionFade::create(.3f, LevelBrowserLayer::scene(search)));
+    if (m.isObject() && num(m, "level_id")) openLevel(num(m, "level_id"));
 }
 
 } // namespace tour
