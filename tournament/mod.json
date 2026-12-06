@@ -1,0 +1,16 @@
+{
+  "geode": "6.0.0",
+  "gd": { "android": "2.2091", "win": "2.2091" },
+  "id": "geobr.tournament",
+  "name": "GeoBR Tournament",
+  "version": "1.0.0",
+  "developer": "GeoBR",
+  "description": "Copa GeoBR: participe das copas da Staff, assista ao vivo com chat e ganhe trofeus. Arvore de partidas, rate por partida e por torneio, fases por ID (so no GDPS GeoBR).",
+  "dependencies": { "geobr.gdps": ">=1.0.3" },
+  "tags": ["online", "interface"],
+  "settings": {
+    "supabase-url": { "type": "string", "default": "https://nolfgjsnnleqpmzvmebo.supabase.co", "name": "Servidor GeoBR", "description": "Projeto Supabase da Copa GeoBR." },
+    "supabase-publishable-key": { "type": "string", "default": "sb_publishable_iXNlORpQZQZqTyxqoMXuew_9TE0ZTT1", "name": "Chave publica", "description": "Chave publica do projeto GeoBR (nunca a service_role)." }
+  },
+  "resources": { "files": ["resources/logo.png"] }
+}
