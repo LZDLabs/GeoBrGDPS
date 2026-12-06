@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "notes": "1.17.0 para GD 2.2091 (Geode 6.0.0): Natal 2026 + collab. Correcao: telas deslocadas (listas, GeoPass), botoes sem transparencia, GD diferente nao trava.",
+  "notes": "1.17.0 para GD 2.2091 (Geode 6.0.0): Natal 2026 + collab. Correcoes de interface no Android e no PC (listas, GeoPass, botoes).",
   "packages": [
     {
       "id": "geobr.geobrmod",
@@ -9,11 +9,11 @@
       "files": {
         "android64": {
           "url": "https://raw.githubusercontent.com/LZDLabs/GeoBrGDPS/main/updates/gd2209/geobr.geobrmod.geode",
-          "sha256": "6a9769495478d95311ffbeb8362335e4ba40743eab2877334f97c5a3ca62dea8"
+          "sha256": "9b31fdf04da15201d166f2456c90d3a3f44cb316bf3665d4f089dc97e5a9d5fc"
         },
         "win": {
           "url": "https://raw.githubusercontent.com/LZDLabs/GeoBrGDPS/main/updates/gd2209/geobr.geobrmod.geode",
-          "sha256": "6a9769495478d95311ffbeb8362335e4ba40743eab2877334f97c5a3ca62dea8"
+          "sha256": "9b31fdf04da15201d166f2456c90d3a3f44cb316bf3665d4f089dc97e5a9d5fc"
         }
       }
     },
