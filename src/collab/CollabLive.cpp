@@ -483,8 +483,11 @@ public:
         History h;
         auto ed = editor();
         if (!ed) return h;
-        if (ed->m_undoObjects) h.undo = CCArray::createWithArray(ed->m_undoObjects);
-        if (ed->m_redoObjects) h.redo = CCArray::createWithArray(ed->m_redoObjects);
+        // Shallow copies: CCArray::createWithArray copies every element, and
+        // UndoObject has no copy (null element -> crash in retain).
+        auto shallow = [](CCArray* from) { auto list = CCArray::create(); list->addObjectsFromArray(from); return list; };
+        if (ed->m_undoObjects) h.undo = shallow(ed->m_undoObjects);
+        if (ed->m_redoObjects) h.redo = shallow(ed->m_redoObjects);
         return h;
     }
 
