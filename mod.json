@@ -6,7 +6,7 @@
   },
   "id": "geobr.geobrmod",
   "name": "GeoBR Mod",
-  "version": "1.17.0",
+  "version": "1.17.1",
   "developer": "GeoBR",
   "description": "GeoBR: GDPS proprio (com o mod GeoBR GDPS), levels, caixas, passe, comunidade, TOP e o gamemode Arrow.",
   "dependencies": {
@@ -216,6 +216,30 @@
       "default": 0,
       "min": 0,
       "max": 1
+    },
+    "collab-ver-testes": {
+      "type": "bool",
+      "name": "Collab: ver quem esta testando",
+      "description": "Mostra o icone de quem da sala esta testando o level (playtest), no editor e no seu teste.",
+      "default": true
+    },
+    "collab-mostrar-meu-teste": {
+      "type": "bool",
+      "name": "Collab: mostrar meu teste",
+      "description": "Os outros da sala veem seu icone quando voce testa o level.",
+      "default": true
+    },
+    "collab-anotacoes": {
+      "type": "bool",
+      "name": "Collab: mostrar anotacoes",
+      "description": "Mostra no editor as anotacoes que os membros deixaram no level.",
+      "default": true
+    },
+    "collab-ping-som": {
+      "type": "bool",
+      "name": "Collab: som quando me marcarem",
+      "description": "Toca um som quando alguem te marca com @ no chat da sala.",
+      "default": true
     }
   }
 }

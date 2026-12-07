@@ -3,6 +3,7 @@
 #include "../services/CloudService.hpp"
 #include "CollabService.hpp"
 #include "../ui/UIHelpers.hpp"
+#include "../ui/GeoBRVisuals.hpp"
 
 #include <Geode/Geode.hpp>
 #include <Geode/binding/EditorUI.hpp>
@@ -15,6 +16,15 @@
 #include <Geode/binding/ButtonSprite.hpp>
 #include <Geode/binding/CCMenuItemSpriteExtra.hpp>
 #include <Geode/binding/TeleportPortalObject.hpp>
+#include <Geode/binding/UndoObject.hpp>
+#include <Geode/binding/GameObjectCopy.hpp>
+#include <Geode/binding/MusicDownloadManager.hpp>
+#include <Geode/binding/GJEffectManager.hpp>
+#include <Geode/binding/ColorAction.hpp>
+#include <Geode/binding/PlayerObject.hpp>
+#include <Geode/binding/GameManager.hpp>
+#include <Geode/binding/FMODAudioEngine.hpp>
+#include <Geode/binding/SimplePlayer.hpp>
 
 #include <Geode/loader/Dirs.hpp>
 #include <Geode/ui/Notification.hpp>
@@ -75,9 +85,44 @@ std::string randomPrefix() {
 
 bool special(std::string const& uid) { return uid.starts_with("__"); }
 
+// 1.17.1: the level's color channels, synced like an object (any editor).
+constexpr char const* ColorsUid = "__colors";
+// Start positions only this player has (not sent to the room).
+constexpr char const* PrivateKey = "geobr-collab-private";
+bool isPrivate(GameObject* object) { return object && object->getUserObject(PrivateKey); }
+void markPrivate(GameObject* object, bool on) { object->setUserObject(PrivateKey, on ? CCString::create("1") : nullptr); }
+std::unordered_map<std::string, std::vector<std::string>> s_privateLoaded;  // room -> saved private objects
+
+// The object string without the given keys (key,value pairs).
+std::string dropKeys(std::string const& data, std::initializer_list<std::string_view> keys) {
+    std::string out;
+    out.reserve(data.size());
+    size_t start = 0;
+    while (start <= data.size()) {
+        auto keyEnd = data.find(',', start);
+        if (keyEnd == std::string::npos) { if (start < data.size()) { if (!out.empty()) out += ','; out += data.substr(start); } break; }
+        auto valueEnd = data.find(',', keyEnd + 1);
+        if (valueEnd == std::string::npos) valueEnd = data.size();
+        std::string_view key(data.data() + start, keyEnd - start);
+        if (std::find(keys.begin(), keys.end(), key) == keys.end()) {
+            if (!out.empty()) out += ',';
+            out.append(data, start, valueEnd - start);
+        }
+        start = valueEnd + 1;
+    }
+    return out;
+}
+// GD gives each editor its own numbers for these (color key indexes 155 / 156,
+// linked group 108). They changed on every round trip, so every editor saw
+// "changes" nobody made and sent them again without end: the room filled with
+// copies. Sent without 155 / 156 and compared without 108.
+std::string wireOf(std::string const& data) { return dropKeys(data, {"155", "156"}); }
+std::string cmpOf(std::string const& data) { return dropKeys(data, {"155", "156", "108"}); }
+
 // Object string compared with rounding (the level save and the live object
 // strings can differ in decimals, e.g. rotation -23 vs -23.02) and key order.
-std::string matchKey(std::string const& data) {
+std::string matchKey(std::string const& raw) {
+    auto data = cmpOf(raw);
     std::vector<std::string> parts;
     size_t start = 0;
     while (true) {
@@ -195,6 +240,62 @@ bool settingsOpen() {
     return false;
 }
 
+// The level's color channels (start colors) as GD saves them (kS38).
+std::string colorsOf(LevelEditorLayer* editor) {
+    auto settings = editor ? editor->m_levelSettings : nullptr;
+    if (!settings || !settings->m_effectManager) return {};
+    std::string save = settings->getSaveString();
+    auto at = save.find("kS38,");
+    if (at == std::string::npos) return {};
+    at += 5;
+    auto end = save.find(',', at);
+    auto colors = save.substr(at, end == std::string::npos ? std::string::npos : end - at);
+    std::erase(colors, '\0');
+    return colors;
+}
+
+// Sets the channels in the level's start colors, then the editor redraws them.
+bool applyColorsTo(LevelEditorLayer* editor, std::string const& colors) {
+    auto settings = editor ? editor->m_levelSettings : nullptr;
+    if (!settings || !settings->m_effectManager || colors.empty() || colors.size() > 60000) return false;
+    size_t start = 0, applied = 0;
+    while (start < colors.size()) {
+        auto end = colors.find('|', start);
+        if (end == std::string::npos) end = colors.size();
+        auto one = colors.substr(start, end - start);
+        start = end + 1;
+        int id = 0;
+        size_t at = 0;
+        while (at < one.size()) {  // key_value_key_value..., the channel is key 6
+            auto keyEnd = one.find('_', at);
+            if (keyEnd == std::string::npos) break;
+            auto valueEnd = one.find('_', keyEnd + 1);
+            if (valueEnd == std::string::npos) valueEnd = one.size();
+            if (one.compare(at, keyEnd - at, "6") == 0) id = std::atoi(one.substr(keyEnd + 1, valueEnd - keyEnd - 1).c_str());
+            at = valueEnd + 1;
+        }
+        if (id <= 0 || id > 1101) continue;
+        if (auto action = settings->m_effectManager->getColorAction(id)) { action->setupFromString(one); ++applied; }
+    }
+    if (applied) editor->updateLevelColors();
+    return applied > 0;
+}
+
+// A GD window that edits colors or settings is open (its own copy of the values).
+bool colorsBusy() {
+    auto scene = CCDirector::sharedDirector()->getRunningScene();
+    if (!scene) return false;
+    for (auto child : CCArrayExt<CCNode*>(scene->getChildren()))
+        if (typeinfo_cast<LevelSettingsLayer*>(child) || typeinfo_cast<GJColorSetupLayer*>(child) || typeinfo_cast<ColorSelectPopup*>(child)) return true;
+    return false;
+}
+
+std::string saveOf(GameObject* object, LevelEditorLayer* editor) {
+    std::string data = object->getSaveString(editor);
+    std::erase(data, '\0');
+    return data;
+}
+
 std::vector<GameObject*> objectsOf(LevelEditorLayer* editor) {
     std::vector<GameObject*> out;
     if (editor && editor->m_objects)
@@ -206,9 +307,17 @@ std::vector<GameObject*> objectsOf(LevelEditorLayer* editor) {
 // with another one come with it, so they are left out).
 std::vector<GameObject*> syncedObjectsOf(LevelEditorLayer* editor) {
     std::vector<GameObject*> out;
-    for (auto object : objectsOf(editor)) if (!isExtra(object)) out.push_back(object);
+    for (auto object : objectsOf(editor)) if (!isExtra(object) && !isPrivate(object)) out.push_back(object);
     return out;
 }
+
+std::filesystem::path privatePath(std::string const& room) {
+    std::string safe;
+    for (char c : room) if (std::isalnum(static_cast<unsigned char>(c)) || c == '-') safe += c;
+    return geobr6::stdp(Mod::get()->getSaveDir()) / ("collab-startpos-" + safe + ".txt");
+}
+
+bool privateMode(std::string const& room) { return Mod::get()->getSavedValue<bool>("collab-private-sp-" + room, false); }
 
 // Yellow portals that no blue portal owns: the copies left by the old
 // collab loop. GD does not let the player delete them.
@@ -246,6 +355,15 @@ size_t removeLoose(LevelEditorLayer* editor) {
 
 struct Op { std::string uid; std::optional<std::string> data; std::optional<std::string> previous; };
 
+std::unordered_map<std::string, std::vector<NoteInfo>> s_notes;  // room -> notes (1.17.1)
+
+constexpr IconType PlayTypes[] = {IconType::Cube, IconType::Ship, IconType::Ball, IconType::Ufo, IconType::Wave,
+    IconType::Robot, IconType::Spider, IconType::Swing, IconType::Jetpack};
+constexpr char const* PlayKeys[] = {"", "ship", "ball", "ufo", "wave", "robot", "spider", "swing", "jetpack"};
+
+// Undo / redo lists of the editor, kept while the room changes objects.
+struct History { Ref<CCArray> undo, redo; };
+
 class LiveSession final : public CCNode {
     EditorUI* m_ui = nullptr;
     std::string m_room, m_prefix;
@@ -253,7 +371,7 @@ class LiveSession final : public CCNode {
     int64_t m_seq = 0;
     bool m_ready = false, m_busy = false, m_again = false;
     std::time_t m_busySince = 0, m_lastLoad = 0, m_startedAt = 0;
-    std::unordered_map<std::string, std::string> m_known;  // uid -> object string the room has
+    std::unordered_map<std::string, std::string> m_known;  // uid -> object string the room has (compare form)
     struct Cursor { CCNode* node = nullptr; CCPoint pos; };
 public:
     ~LiveSession() override { traceEnd(); }
@@ -276,6 +394,21 @@ private:
     int m_unread = 0;
     CCNode* m_toastLayer = nullptr;
     std::vector<CCNode*> m_toasts;
+    // 1.17.1: colors, notes, playtests, song download, private start positions.
+    std::string m_roomColors;
+    int m_notesRev = -1;
+    int m_songWait = 0;
+    std::time_t m_songSince = 0;
+    bool m_reloadAfterPlay = false, m_dupesChecked = false, m_privateDone = false, m_showNotes = true;
+    CloudRequest m_side;
+    struct Ghost { CCNode* node = nullptr; CCPoint target, shown; int mode = -1; };
+    std::unordered_map<std::string, Ghost> m_ghosts;  // user id -> playtest icon
+    CCNode* m_ghostLayer = nullptr;
+    CCNode* m_noteLayer = nullptr;
+    struct NoteView { CCNode* node = nullptr; CCPoint pos; };
+    std::vector<NoteView> m_noteViews;
+    std::string m_privateSaved;
+    std::unordered_set<std::string> m_toasted;  // chat ids already shown as a ping
 
 public:
     static LiveSession* create(EditorUI* ui, std::string const& room) {
@@ -300,9 +433,15 @@ public:
         m_status->setID("geobr-collab-live-status");
         // Everything this session shows lives inside this node (one child of
         // the EditorUI), so GD and other mods never meet unknown nodes elsewhere.
+        m_noteLayer = CCNode::create();
+        m_noteLayer->setID("geobr-collab-notes");
+        addChild(m_noteLayer, 0);
         m_cursorLayer = CCNode::create();
         m_cursorLayer->setID("geobr-collab-cursors");
         addChild(m_cursorLayer, 1);
+        m_ghostLayer = CCNode::create();
+        m_ghostLayer->setID("geobr-collab-playtests");
+        addChild(m_ghostLayer, 1);
         addChild(m_status, 2);
         m_toastLayer = CCNode::create();
         m_toastLayer->setID("geobr-collab-chat-toasts");
@@ -332,12 +471,65 @@ public:
 
     bool playing() const { auto ed = editor(); return ed && ed->m_playbackMode != PlaybackMode::Not; }
 
-    // Undo/redo entries can point at objects the room replaced: drop them.
+    // Full reload only: undo/redo entries can point at objects the room replaced.
     void clearHistory() {
         auto ed = editor();
         if (!ed) return;
         if (ed->m_undoObjects) ed->m_undoObjects->removeAllObjects();
         if (ed->m_redoObjects) ed->m_redoObjects->removeAllObjects();
+    }
+
+    History saveHistory() {
+        History h;
+        auto ed = editor();
+        if (!ed) return h;
+        if (ed->m_undoObjects) h.undo = CCArray::createWithArray(ed->m_undoObjects);
+        if (ed->m_redoObjects) h.redo = CCArray::createWithArray(ed->m_redoObjects);
+        return h;
+    }
+
+    // Puts the player's undo / redo lists back after the room changed objects
+    // (1.17 cleared them on every change, so nobody could undo their own
+    // actions). What the room did itself (its delete) is not in them; a
+    // replaced object is swapped for its new copy, and an entry that needs an
+    // object the room deleted (or has a newer copy of) goes away.
+    void restoreHistory(History const& h, std::unordered_map<GameObject*, GameObject*> const& replaced, std::unordered_set<std::string> const& placed) {
+        auto ed = editor();
+        if (!ed) return;
+        std::unordered_set<GameObject*> level;
+        if (!placed.empty()) for (auto object : objectsOf(ed)) level.insert(object);
+        auto affected = [&](GameObject* object) -> int {  // 0 keep, 1 swap, 2 drop
+            if (!object) return 0;
+            if (auto it = replaced.find(object); it != replaced.end()) return it->second ? 1 : 2;
+            if (!placed.empty() && !level.contains(object)) {
+                auto uid = uidOf(object);
+                if (!uid.empty() && placed.contains(uid)) return 2;
+            }
+            return 0;
+        };
+        auto fix = [&](CCArray* saved, CCArray* target) {
+            if (!target) return;
+            target->removeAllObjects();
+            if (!saved) return;
+            for (auto item : CCArrayExt<CCObject*>(saved)) {
+                auto entry = typeinfo_cast<UndoObject*>(item);
+                if (!entry) { if (item) target->addObject(item); continue; }
+                bool drop = entry->m_objectCopy && affected(entry->m_objectCopy->m_object) != 0;
+                if (!drop && entry->m_objects) {
+                    for (unsigned i = 0; i < entry->m_objects->count() && !drop; ++i) {
+                        auto item = entry->m_objects->objectAtIndex(i);
+                        if (auto copy = typeinfo_cast<GameObjectCopy*>(item)) { if (affected(copy->m_object)) drop = true; continue; }
+                        auto object = typeinfo_cast<GameObject*>(item);
+                        auto what = affected(object);
+                        if (what == 1) entry->m_objects->replaceObjectAtIndex(i, replaced.at(object));
+                        else if (what == 2) drop = true;
+                    }
+                }
+                if (!drop) target->addObject(entry);
+            }
+        };
+        fix(h.undo.data(), ed->m_undoObjects);
+        fix(h.redo.data(), ed->m_redoObjects);
     }
 
     void applySettings(std::string const& data) {
@@ -378,6 +570,7 @@ public:
         settings->m_reverseGameplay = flag("rv", settings->m_reverseGameplay);
         auto after = settingsOf(ed);
         m_known[SettingsUid] = after;
+        noticeSong(ed->m_level->m_songID);
         // Like closing the settings window: the editor redraws background,
         // ground, font and mode. At the start of a frame, never in playtest.
         if (after != before) {
@@ -391,12 +584,55 @@ public:
         }
     }
 
-    // Someone who cannot change the room's settings changed them here: back to the room's.
+    // The room's color channels, here (the editor redraws them).
+    void applyColors(std::string const& data) {
+        auto ed = editor();
+        if (!ed || data.empty()) return;
+        m_roomColors = data;
+        if (colorsOf(ed) != data) {
+            trace("cores");
+            applyColorsTo(ed, data);
+        }
+        m_known[ColorsUid] = colorsOf(ed);
+    }
+
+    // The room's song is not on this device yet: GD downloads it and the
+    // player is told (once, and again when it is ready). Nothing when it is.
+    void noticeSong(int id) {
+        if (id <= 0 || id == m_songWait) return;
+        auto music = MusicDownloadManager::sharedState();
+        if (!music || music->isSongDownloaded(id)) return;
+        m_songWait = id;
+        m_songSince = std::time(nullptr);
+        trace(fmt::format("baixando musica {}", id));
+        Notification::create(fmt::format("Collab: baixando a musica da sala ({})...", id), NotificationIcon::Loading, 3.f)->show();
+        if (music->getSongInfoObject(id)) music->downloadSong(id);
+        else music->getSongInfo(id, true);
+    }
+
+    void checkSong(std::time_t now) {
+        if (!m_songWait) return;
+        auto music = MusicDownloadManager::sharedState();
+        if (music && music->isSongDownloaded(m_songWait)) {
+            Notification::create("Collab: musica da sala baixada", NotificationIcon::Success, 2.f)->show();
+            m_songWait = 0;
+        }
+        else if (now - m_songSince > 180) m_songWait = 0;
+    }
+
+    // Someone who cannot change the room's settings changed them here: back to
+    // the room's. A member in view-only mode gets the room's colors back too.
     void keepRoomSettings() {
         auto ed = editor();
-        if (!ed || canSave() || m_roomSettings.empty() || settingsOpen()) return;
-        auto it = m_known.find(SettingsUid);
-        if (it != m_known.end() && settingsOf(ed) != it->second) applySettings(m_roomSettings);
+        if (!ed) return;
+        if (!canSave() && !m_roomSettings.empty() && !settingsOpen()) {
+            auto it = m_known.find(SettingsUid);
+            if (it != m_known.end() && settingsOf(ed) != it->second) applySettings(m_roomSettings);
+        }
+        if (m_viewOnly && !m_roomColors.empty() && !colorsBusy()) {
+            auto it = m_known.find(ColorsUid);
+            if (it != m_known.end() && colorsOf(ed) != it->second) applyColors(m_roomColors);
+        }
     }
 
     // Object changes are made at the start of a frame (like a touch), never in
@@ -427,6 +663,8 @@ public:
             trace("load ok");
             m_seq = seq;
             m_ready = true;
+            loadPrivate();
+            if (auto ed = editor(); ed && ed->m_level) noticeSong(ed->m_level->m_songID);
             status("Collab ao vivo");
         });
     }
@@ -441,15 +679,18 @@ public:
         for (auto object : syncedObjectsOf(ed)) {
             auto uid = fmt::format("s{}", index++);
             setUid(object, uid);
-            std::string data = object->getSaveString(ed);
-            std::erase(data, '\0');
-            m_known[uid] = data;
-            list.push(matjson::makeObject({{"u", uid}, {"d", data}}));
+            auto data = saveOf(object, ed);
+            m_known[uid] = cmpOf(data);
+            list.push(matjson::makeObject({{"u", uid}, {"d", wireOf(data)}}));
         }
         if (canSave()) {
             auto settings = settingsOf(ed);
             m_known[SettingsUid] = settings;
             list.push(matjson::makeObject({{"u", SettingsUid}, {"d", settings}}));
+        }
+        if (auto colors = colorsOf(ed); !colors.empty()) {
+            m_known[ColorsUid] = colors;
+            list.push(matjson::makeObject({{"u", ColorsUid}, {"d", colors}}));
         }
         m_busy = true;
         m_busySince = std::time(nullptr);
@@ -460,6 +701,7 @@ public:
             log::info("Collab ao vivo: sala iniciada com este level");
             m_seq = jsonutil::integerOr(r.value, "seq", 1);
             m_ready = true;
+            loadPrivate();
             status("Collab ao vivo");
         });
     }
@@ -476,8 +718,7 @@ public:
         struct Local { GameObject* object; std::string data; };
         std::unordered_map<std::string, std::vector<Local>> local;
         for (auto object : syncedObjectsOf(ed)) {
-            std::string data = object->getSaveString(ed);
-            std::erase(data, '\0');
+            auto data = saveOf(object, ed);
             local[matchKey(data)].push_back({object, data});
         }
         std::vector<std::pair<std::string, std::string>> missing;
@@ -486,11 +727,12 @@ public:
             auto uid = jsonutil::stringOr(o, "u");
             auto data = jsonutil::stringOr(o, "d");
             if (uid == SettingsUid) { trace("musica " + data); applySettings(data); continue; }
+            if (uid == ColorsUid) { if (!data.empty()) applyColors(data); continue; }
             if (special(uid) || uid.empty() || data.empty() || isYellowData(data)) continue;
             if (auto it = local.find(matchKey(data)); it != local.end() && !it->second.empty()) {
                 auto const& here = it->second.back();
                 setUid(here.object, uid);
-                m_known[uid] = here.data;  // what this editor has (no change to send)
+                m_known[uid] = cmpOf(here.data);  // what this editor has (no change to send)
                 it->second.pop_back();
                 ++matched;
                 continue;
@@ -509,7 +751,8 @@ public:
     // Deletes objects the way a player does (select, then Delete), which GD
     // handles for any object, also the ones off screen. LevelEditorLayer::
     // removeObject alone crashed on objects loaded with the level and not on
-    // screen (crash reports). The player's selection is kept.
+    // screen (crash reports). The player's selection is kept. The undo lists
+    // are the caller's (saveHistory / restoreHistory, or a full reload).
     void removeSafely(std::vector<GameObject*> const& targets) {
         auto ed = editor();
         if (!ed || !m_ui || targets.empty()) return;
@@ -519,19 +762,41 @@ public:
             for (auto object : CCArrayExt<GameObject*>(m_ui->m_selectedObjects)) if (object) keep.emplace_back(object);
         std::vector<Ref<GameObject>> alive(targets.begin(), targets.end());  // valid until the end of this call
         m_ui->deselectAll();
+        // Every editor layer, unlocked, while the room deletes: an object on a
+        // locked or other layer stayed, and the next round sent it as a new
+        // object (the copies that filled rooms in 1.17).
+        auto layer = ed->m_currentLayer;
+        auto locked = ed->m_lockedLayers;
+        ed->m_currentLayer = -1;
+        std::fill(ed->m_lockedLayers.begin(), ed->m_lockedLayers.end(), false);
         auto list = CCArray::create();
         for (auto const& object : alive) list->addObject(object);
         trace(fmt::format("apagar {}", list->count()));
         m_ui->selectObjects(list, true);
         m_ui->onDeleteSelected(nullptr);
         m_ui->deselectAll();
+        ed->m_currentLayer = layer;
+        ed->m_lockedLayers = locked;
+        // What Delete skipped goes directly (held until the end of this call).
+        std::unordered_set<CCObject*> present;
+        if (ed->m_objects) for (auto object : CCArrayExt<CCObject*>(ed->m_objects)) present.insert(object);
         size_t left = 0;
-        for (auto const& object : alive) if (ed->m_objects && ed->m_objects->containsObject(object)) ++left;
-        if (left) trace(fmt::format("apagar: {} ficaram (camada bloqueada?)", left));
+        for (auto const& object : alive) {
+            if (!present.contains(object.data())) continue;
+            ++left;
+            if (auto portal = typeinfo_cast<TeleportPortalObject*>(object.data()); portal && portal->m_orangePortal) {
+                Ref<GameObject> exit = portal->m_orangePortal;
+                portal->m_orangePortal = nullptr;
+                if (present.contains(exit.data())) ed->removeObject(exit, false);
+            }
+            ed->removeObject(object, false);
+        }
+        if (left) trace(fmt::format("apagar: {} removidos direto", left));
         auto again = CCArray::create();
-        for (auto const& object : keep) if (object && ed->m_objects && ed->m_objects->containsObject(object)) again->addObject(object);
+        std::unordered_set<CCObject*> still;
+        if (ed->m_objects) for (auto object : CCArrayExt<CCObject*>(ed->m_objects)) still.insert(object);
+        for (auto const& object : keep) if (object && still.contains(object.data())) again->addObject(object);
         if (again->count()) m_ui->selectObjects(again, true);
-        clearHistory();
         trace("apagar ok");
     }
 
@@ -540,7 +805,7 @@ public:
         if (!ed || uid.empty() || data.empty()) return nullptr;
         if (isYellowData(data)) { trace("place amarelo ignorado " + uid); m_known.erase(uid); return nullptr; }
         trace("place " + uid + " " + data);
-        auto created = ed->createObjectsFromString(gd::string(data + ";"), true, true);
+        auto created = ed->createObjectsFromString(gd::string(wireOf(data) + ";"), true, true);
         if (!created || created->count() == 0) { trace("place vazio"); return nullptr; }
         // GD can make more than one object from one string (a blue teleport
         // portal brings its yellow exit): only the main one is the room's.
@@ -552,29 +817,40 @@ public:
         }
         if (!object) { trace("place sem objeto principal"); return nullptr; }
         setUid(object, uid);
-        std::string saved = object->getSaveString(ed);
-        std::erase(saved, '\0');
-        m_known[uid] = saved;
+        m_known[uid] = cmpOf(saveOf(object, ed));
         return object;
     }
 
     // -------------------------------------------------------------- live
-    std::vector<Op> localChanges() {
+    // What this editor added / changed / deleted since the last round. A
+    // second object with the same room id and the same content is a leftover
+    // copy (removed here, never sent as a new object).
+    std::vector<Op> localChanges(std::vector<GameObject*>& extra) {
         std::vector<Op> ops;
         auto ed = editor();
         if (!ed) return ops;
-        std::unordered_set<std::string> seen;
+        if (privateMode(m_room))
+            for (auto object : objectsOf(ed))
+                if (object->m_objectID == 31 && !isPrivate(object) && uidOf(object).empty()) markPrivate(object, true);
+        std::unordered_map<std::string, GameObject*> seen;
         for (auto object : syncedObjectsOf(ed)) {
             auto uid = uidOf(object);
             if (uid.empty()) { uid = newUid(); setUid(object, uid); }
-            if (!seen.insert(uid).second) { uid = newUid(); setUid(object, uid); seen.insert(uid); }  // pasted copy of a tagged object
+            std::string data;
+            if (auto first = seen.find(uid); first != seen.end()) {
+                data = saveOf(object, ed);
+                if (cmpOf(data) == cmpOf(saveOf(first->second, ed))) { extra.push_back(object); continue; }
+                uid = newUid();  // pasted copy of a tagged object
+                setUid(object, uid);
+            }
+            seen[uid] = object;
             if (ops.size() >= MaxOpsPerRound) continue;
-            std::string data = object->getSaveString(ed);
-            std::erase(data, '\0');
+            if (data.empty()) data = saveOf(object, ed);
+            auto cmp = cmpOf(data);
             auto it = m_known.find(uid);
-            if (it != m_known.end() && it->second == data) continue;
-            ops.push_back({uid, data, it != m_known.end() ? std::optional<std::string>(it->second) : std::nullopt});
-            m_known[uid] = data;
+            if (it != m_known.end() && it->second == cmp) continue;
+            ops.push_back({uid, wireOf(data), it != m_known.end() ? std::optional<std::string>(it->second) : std::nullopt});
+            m_known[uid] = std::move(cmp);
         }
         for (auto it = m_known.begin(); it != m_known.end();) {
             if (special(it->first) || seen.contains(it->first) || ops.size() >= MaxOpsPerRound) { ++it; continue; }
@@ -589,37 +865,95 @@ public:
                 m_known[SettingsUid] = settings;
             }
         }
+        // Color channels: any editor (not while a color / settings window is open).
+        if (!m_viewOnly && !colorsBusy() && !m_deferred.contains(ColorsUid)) {
+            auto colors = colorsOf(ed);
+            auto it = m_known.find(ColorsUid);
+            if (!colors.empty() && (it == m_known.end() || it->second != colors)) {
+                ops.push_back({ColorsUid, colors, it != m_known.end() ? std::optional<std::string>(it->second) : std::nullopt});
+                m_known[ColorsUid] = colors;
+                m_roomColors = colors;
+            }
+        }
         // What this editor changed now wins over a remote change still waiting.
         for (auto const& op : ops) m_deferred.erase(op.uid);
         return ops;
+    }
+
+    // Leftover copies (same id and content as another object): removed here,
+    // the player's undo list stays.
+    void removeExtra(std::vector<GameObject*> const& extra) {
+        trace(fmt::format("copias locais removidas {}", extra.size()));
+        std::vector<Ref<GameObject>> hold(extra.begin(), extra.end());
+        auto history = saveHistory();
+        removeSafely(extra);
+        std::unordered_map<GameObject*, GameObject*> replaced;
+        for (auto object : extra) replaced[object] = nullptr;
+        restoreHistory(history, replaced, {});
+    }
+
+    CCPoint viewPoint() const {
+        auto ed = editor();
+        auto win = CCDirector::sharedDirector()->getWinSize();
+        return ed && ed->m_objectLayer ? ed->m_objectLayer->convertToNodeSpace({win.width / 2.f, win.height / 2.f}) : CCPoint{0, 0};
+    }
+
+    // This player's icon in playtest (shown to the room when enabled).
+    matjson::Value playInfo() const {
+        auto ed = editor();
+        auto p = ed ? ed->m_player1 : nullptr;
+        if (!p) return nullptr;
+        int mode = p->m_isShip ? (ed->m_isPlatformer ? 8 : 1) : p->m_isBall ? 2 : p->m_isBird ? 3 : p->m_isDart ? 4
+            : p->m_isRobot ? 5 : p->m_isSpider ? 6 : p->m_isSwing ? 7 : 0;
+        auto gm = GameManager::sharedState();
+        auto pack = [](ccColor3B c) { return (static_cast<int>(c.r) << 16) | (static_cast<int>(c.g) << 8) | static_cast<int>(c.b); };
+        auto pos = p->getPosition();
+        return matjson::makeObject({{"m", mode}, {"x", std::round(pos.x)}, {"y", std::round(pos.y)},
+            {"i", gm->activeIconForType(PlayTypes[mode])},
+            {"c1", pack(gm->colorForIdx(gm->getPlayerColor()))}, {"c2", pack(gm->colorForIdx(gm->getPlayerColor2()))}});
     }
 
     void tick(float) {
         if (m_removed) return;
         auto now = std::time(nullptr);
         if (m_unread && chatOpen()) { m_unread = 0; updateBadge(); }
+        m_showNotes = Mod::get()->getSettingValue<bool>("collab-anotacoes");
+        checkSong(now);
         if (m_busy && now - m_busySince < 20) return;
         if (!m_ready) { if (settled(now) && now - m_lastLoad >= 5) load(); return; }
         auto ed = editor();
         if (!ed) return;
-        // Playtest moves objects around: no reading or replacing them until it stops.
-        if (playing()) return;
+        // Playtest moves objects around: no reading or replacing them until it
+        // stops. The round still goes (presence, chat, this player's icon).
+        if (playing()) {
+            send(matjson::Value::array(), Mod::get()->getSettingValue<bool>("collab-mostrar-meu-teste") ? playInfo() : matjson::Value(nullptr), false);
+            return;
+        }
+        if (m_reloadAfterPlay) { m_reloadAfterPlay = false; reload("sala recarregada pelo host"); return; }
         keepRoomSettings();
         queueFlush();
-        m_pending = localChanges();
+        std::vector<GameObject*> extra;
+        m_pending = localChanges(extra);
+        if (!extra.empty()) removeExtra(extra);
+        savePrivate();
         // View only (the host blocked this member): local edits go back.
         if (m_viewOnly && !m_pending.empty()) { undoLocal(m_pending); m_pending.clear(); }
         auto ops = matjson::Value::array();
         for (auto const& op : m_pending)
             ops.push(op.data ? matjson::makeObject({{"u", op.uid}, {"d", *op.data}}) : matjson::makeObject({{"u", op.uid}, {"d", nullptr}}));
-        auto win = CCDirector::sharedDirector()->getWinSize();
-        auto view = ed->m_objectLayer ? ed->m_objectLayer->convertToNodeSpace({win.width / 2.f, win.height / 2.f}) : CCPoint{0, 0};
+        send(std::move(ops), nullptr, true);
+    }
+
+    // One round with the server. live = objects too (not in playtest).
+    void send(matjson::Value ops, matjson::Value play, bool live) {
+        auto view = viewPoint();
         m_busy = true;
-        m_busySince = now;
+        m_busySince = std::time(nullptr);
         auto chatSince = m_chatAt.empty() ? matjson::Value(nullptr) : matjson::Value(m_chatAt);
-        m_request.rpc("geobr_collab_live2", matjson::makeObject({{"p_room", m_room}, {"p_since", m_seq}, {"p_ops", ops}, {"p_x", view.x}, {"p_y", view.y},
-            {"p_chat", chatSince}}),
-            [this](auto r) {
+        m_request.rpc("geobr_collab_live3", matjson::makeObject({{"p_room", m_room}, {"p_since", live ? m_seq : int64_t(999999999999)},
+            {"p_ops", std::move(ops)}, {"p_x", view.x}, {"p_y", view.y}, {"p_chat", chatSince}, {"p_play", std::move(play)},
+            {"p_notes_rev", m_notesRev}}),
+            [this, live](auto r) {
                 m_busy = false;
                 if (!r.success) {
                     // Not sent: restore what the room has, so the changes go next round.
@@ -631,20 +965,28 @@ public:
                     status("Collab: " + r.error);
                     return;
                 }
-                trace(fmt::format("live enviados {} seq {} recebidos {}", m_pending.size(), jsonutil::integerOr(r.value, "seq"),
+                if (live) trace(fmt::format("live enviados {} seq {} recebidos {}", m_pending.size(), jsonutil::integerOr(r.value, "seq"),
                     r.value["ops"].isArray() ? r.value["ops"].asArray().unwrap().size() : 0));
                 m_pending.clear();
                 if (jsonutil::boolOr(r.value, "removed", false)) { removedFromRoom(jsonutil::stringOr(r.value, "reason")); return; }
                 if (r.value.contains("can_save")) s_canSave[m_room] = jsonutil::boolOr(r.value, "can_save", false);
                 updateRole(r.value);
                 showChat(r.value);
+                if (r.value["notes"].isArray()) showNotes(r.value["notes"]);
+                if (r.value["notes_rev"].isNumber()) m_notesRev = static_cast<int>(jsonutil::integerOr(r.value, "notes_rev", m_notesRev));
                 // The host / an ADM reloaded, restored or cleaned the room: start over from it.
                 auto gen = jsonutil::integerOr(r.value, "gen", -1);
-                if (gen >= 0 && m_gen >= 0 && gen != m_gen) { m_gen = gen; reload("sala recarregada pelo host"); return; }
+                if (gen >= 0 && m_gen >= 0 && gen != m_gen) {
+                    m_gen = gen;
+                    if (live) { reload("sala recarregada pelo host"); return; }
+                    m_reloadAfterPlay = true;
+                }
                 if (gen >= 0) m_gen = gen;
+                showPresence(r.value["presence"]);
+                if (!live) return;
                 applyRemote(r.value);
                 m_seq = jsonutil::integerOr(r.value, "seq", m_seq);
-                showPresence(r.value["presence"]);
+                checkDupes();
             });
     }
 
@@ -667,17 +1009,17 @@ public:
     void flushDeferred() {
         auto ed = editor();
         if (!ed || !m_ui || m_deferred.empty() || playing()) return;
-        std::unordered_map<std::string, GameObject*> byUid;
-        for (auto object : syncedObjectsOf(ed)) if (auto uid = uidOf(object); !uid.empty()) byUid[uid] = object;
+        std::unordered_map<std::string, std::vector<GameObject*>> byUid;
+        for (auto object : syncedObjectsOf(ed)) if (auto uid = uidOf(object); !uid.empty()) byUid[uid].push_back(object);
         std::unordered_set<GameObject*> busy;
         if (m_ui->m_selectedObject) busy.insert(m_ui->m_selectedObject);
         if (m_ui->m_selectedObjects)
             for (auto object : CCArrayExt<GameObject*>(m_ui->m_selectedObjects)) if (object) busy.insert(object);
-        // Touching / dragging / music preview: existing objects wait too.
         // Selected objects (moved / edited / in an edit window) wait; so do all
         // existing objects while the player drags a selection box or the camera.
         bool popup = m_ui->m_swipeActive || m_ui->m_isDraggingCamera;
         bool settingsBusy = settingsOpen();
+        bool colorBusy = colorsBusy();
         size_t waiting = m_deferred.size();
         std::vector<std::pair<std::string, std::optional<std::string>>> ready;
         std::vector<GameObject*> remove;
@@ -686,26 +1028,75 @@ public:
             auto const& uid = it->first;
             auto const& data = it->second;
             if (special(uid)) {
-                if (uid == SettingsUid && data && !settingsBusy) { trace("musica " + *data); applySettings(*data); }
-                else if (uid == SettingsUid && data) { ++it; continue; }
+                if (uid == SettingsUid && data) { if (settingsBusy) { ++it; continue; } trace("musica " + *data); applySettings(*data); }
+                else if (uid == ColorsUid && data) { if (colorBusy) { ++it; continue; } applyColors(*data); }
                 it = m_deferred.erase(it);
                 continue;
             }
             if (data && isYellowData(*data)) { it = m_deferred.erase(it); continue; }  // comes with its blue portal
             if (auto found = byUid.find(uid); found != byUid.end()) {
-                if (popup || busy.contains(found->second)) { ++it; continue; }
+                bool held = popup;
+                for (auto object : found->second) if (busy.contains(object)) held = true;
+                if (held) { ++it; continue; }
+                // Already the same here (only GD's own numbers differ): nothing to replace.
+                if (data && found->second.size() == 1) {
+                    auto here = cmpOf(saveOf(found->second.front(), ed));
+                    if (here == cmpOf(*data)) { m_known[uid] = here; it = m_deferred.erase(it); continue; }
+                }
                 trace("trocar " + uid);
-                remove.push_back(found->second);
+                for (auto object : found->second) remove.push_back(object);
             }
             ready.emplace_back(uid, data);
             it = m_deferred.erase(it);
         }
+        if (ready.empty()) return;
+        std::vector<Ref<GameObject>> hold(remove.begin(), remove.end());  // no address reuse until the end
+        auto history = saveHistory();
         removeSafely(remove);
+        std::unordered_map<GameObject*, GameObject*> replaced;
+        std::unordered_set<std::string> placed;
+        for (auto object : remove) replaced[object] = nullptr;
         for (auto const& [uid, data] : ready) {
-            if (data) place(uid, *data);
+            GameObject* made = nullptr;
+            if (data) { made = place(uid, *data); if (made) placed.insert(uid); }
             else m_known.erase(uid);
+            if (auto found = byUid.find(uid); made && found != byUid.end() && !found->second.empty()) replaced[found->second.front()] = made;
         }
-        if (!ready.empty()) log::info("Collab ao vivo: {} de {} mudancas aplicadas, {} esperando", ready.size(), waiting, m_deferred.size());
+        restoreHistory(history, replaced, placed);
+        log::info("Collab ao vivo: {} de {} mudancas aplicadas, {} esperando", ready.size(), waiting, m_deferred.size());
+    }
+
+    // ------------------------------------------------- private start pos
+    void savePrivate() {
+        auto ed = editor();
+        if (!ed || !m_privateDone) return;
+        std::string all;
+        for (auto object : objectsOf(ed)) if (isPrivate(object)) { all += saveOf(object, ed); all += '\n'; }
+        if (all == m_privateSaved) return;
+        m_privateSaved = all;
+        std::ofstream out(privatePath(m_room), std::ios::trunc);
+        out << all;
+    }
+
+    // Once per session, after the room loaded: this player's private start
+    // positions come back (the level file has them without the mark, so the
+    // room's load removed them).
+    void loadPrivate() {
+        if (m_privateDone) return;
+        m_privateDone = true;
+        auto ed = editor();
+        if (!ed) return;
+        for (auto object : objectsOf(ed)) if (isPrivate(object)) return;
+        std::ifstream in(privatePath(m_room));
+        size_t count = 0;
+        for (std::string line; std::getline(in, line) && count < 200;) {
+            std::erase(line, '\r');
+            if (line.empty() || line.size() > 16384 || !(line.starts_with("1,31,") || line == "1,31")) continue;
+            auto created = ed->createObjectsFromString(gd::string(line + ";"), true, true);
+            if (!created) continue;
+            for (auto made : CCArrayExt<GameObject*>(created)) if (made) { markPrivate(made, true); ++count; }
+        }
+        if (count) trace(fmt::format("start pos privados {}", count));
     }
 
     // ---------------------------------------------------------- 1.17
@@ -717,11 +1108,17 @@ public:
         m_known.clear();
         m_deferred.clear();
         m_seq = 0;
+        m_gen = -1;
         status("Collab: " + why);
         load();
     }
 
     std::string const& room() const { return m_room; }
+
+    void setNotes(matjson::Value const& result) {
+        if (result["notes"].isArray()) showNotes(result["notes"]);
+        if (result["notes_rev"].isNumber()) m_notesRev = static_cast<int>(jsonutil::integerOr(result, "notes_rev", m_notesRev));
+    }
 
 private:
     void updateRole(matjson::Value const& v) {
@@ -731,15 +1128,43 @@ private:
             m_viewOnly = view;
             status(view ? "Collab: modo so ver (o host bloqueou sua edicao)" : "Collab ao vivo: edicao liberada");
         }
-        int rank = jsonutil::boolOr(v, "owner", false) ? 3 : jsonutil::boolOr(v, "can_save", false) ? 2 : 1;
-        s_rank[m_room] = rank;
+        int rank = jsonutil::boolOr(v, "owner", false) ? 3 : jsonutil::boolOr(v, "can_save", false) ? 2 : view ? 0 : 1;
+        if (v["rank"].isNumber()) rank = std::clamp(static_cast<int>(jsonutil::integerOr(v, "rank", rank)), 0, 3);
+        s_rank[m_room] = std::max(rank, 1);
+    }
+
+    // The host / an ADM is told once when the room has duplicated objects
+    // (left by the 1.17 bug) and can delete the copies right away.
+    void checkDupes() {
+        if (m_dupesChecked || roomRank(m_room) < 2) return;
+        m_dupesChecked = true;
+        WeakRef<LiveSession> weak = this;
+        m_side.rpc("geobr_collab_room_info", matjson::makeObject({{"p_room", m_room}}), [weak](auto r) {
+            auto self = weak.lock();
+            if (!self || !r.success) return;
+            auto dupes = jsonutil::integerOr(r.value, "dupes");
+            if (dupes <= 0) return;
+            createQuickPopup("Objetos duplicados",
+                fmt::format("A sala tem <cy>{}</c> objetos duplicados (copias criadas pelo bug da versao anterior).\nApagar as copias agora? Os originais ficam.", dupes),
+                "Depois", "Apagar", [weak](auto, bool yes) {
+                    auto self = weak.lock();
+                    if (!yes || !self) return;
+                    self->m_side.rpc("geobr_collab_clean", matjson::makeObject({{"p_room", self->m_room}, {"p_what", "dupes"}}), [weak](auto r) {
+                        auto self = weak.lock();
+                        if (!self) return;
+                        Notification::create(r.success ? "Collab: copias apagadas" : "Collab: " + r.error,
+                            r.success ? NotificationIcon::Success : NotificationIcon::Warning, 2.f)->show();
+                        if (r.success) self->reload("duplicados apagados");
+                    });
+                });
+        });
     }
 
     // Puts back what this editor changed (view only): changed and deleted
     // objects return to the room's version, new ones go away.
     void undoLocal(std::vector<Op> const& ops) {
         for (auto const& op : ops) {
-            if (special(op.uid)) continue;  // settings: keepRoomSettings
+            if (special(op.uid)) continue;  // settings / colors: keepRoomSettings
             if (op.previous) { m_known[op.uid] = *op.previous; m_deferred[op.uid] = *op.previous; }
             else { m_known.erase(op.uid); m_deferred[op.uid] = std::nullopt; }
         }
@@ -756,6 +1181,8 @@ private:
         trace("removido " + reason);
         for (auto& [name, cursor] : m_cursors) if (cursor.node) cursor.node->removeFromParent();
         m_cursors.clear();
+        for (auto& [id, ghost] : m_ghosts) if (ghost.node) ghost.node->removeFromParent();
+        m_ghosts.clear();
         std::string text = reason == "ban" ? "Voce foi <cr>banido</c> desta sala. Suas edicoes daqui nao vao mais para a sala."
             : reason == "kick" ? "Voce foi <cy>expulso</c> da sala pelo host. Para voltar, entre de novo com o codigo."
             : reason == "closed" ? "Esta sala foi fechada."
@@ -773,23 +1200,37 @@ private:
     }
 
     // New chat messages: a small line at the top for a few seconds (never
-    // over the editing area's middle) and a counter on the Chat button.
+    // over the editing area's middle) and a counter on the Chat button. A
+    // message that marks this player (@) shows highlighted, with a sound.
     void showChat(matjson::Value const& v) {
         if (auto at = v["chat_at"].asString()) m_chatAt = at.unwrap();
         else if (m_chatAt.empty()) m_chatAt = "1970-01-01T00:00:00Z";  // no message yet: every new one counts
-        auto list = v["chat"].asArray();
-        if (!list || list.unwrap().empty()) return;
         bool open = chatOpen();
-        for (auto const& m : list.unwrap()) {
-            if (open) continue;
-            ++m_unread;
-            bool system = jsonutil::stringOr(m, "kind") == "system";
-            toast(system ? std::string("Sala") : jsonutil::stringOr(m, "sender_name", "Jogador"), jsonutil::stringOr(m, "body"), system);
+        if (auto pings = v["pings"].asArray(); pings && !pings.unwrap().empty()) {
+            for (auto const& m : pings.unwrap()) {
+                m_toasted.insert(jsonutil::stringOr(m, "id"));
+                auto name = jsonutil::stringOr(m, "sender_name", "Jogador");
+                auto body = jsonutil::stringOr(m, "body");
+                if (playing() || open) Notification::create(fmt::format("{} te marcou: {}", name, body.substr(0, 60)), NotificationIcon::Info, 3.f)->show();
+                else toast(name + " te marcou", body, false, true);
+                if (!open) ++m_unread;
+            }
+            if (Mod::get()->getSettingValue<bool>("collab-ping-som")) FMODAudioEngine::sharedEngine()->playEffect("counter003.ogg");
         }
+        auto list = v["chat"].asArray();
+        if (list && !open) {
+            for (auto const& m : list.unwrap()) {
+                if (m_toasted.contains(jsonutil::stringOr(m, "id"))) continue;
+                ++m_unread;
+                bool system = jsonutil::stringOr(m, "kind") == "system";
+                toast(system ? std::string("Sala") : jsonutil::stringOr(m, "sender_name", "Jogador"), jsonutil::stringOr(m, "body"), system, false);
+            }
+        }
+        if (m_toasted.size() > 200) m_toasted.clear();
         updateBadge();
     }
 
-    void toast(std::string const& name, std::string body, bool system) {
+    void toast(std::string const& name, std::string body, bool system, bool ping) {
         if (!m_toastLayer) return;
         if (body.size() > 90) body = body.substr(0, 87) + "...";
         auto win = CCDirector::sharedDirector()->getWinSize();
@@ -798,19 +1239,19 @@ private:
         node->setID("geobr-collab-chat-toast");
         auto who = CCLabelBMFont::create((name + ":").c_str(), "chatFont.fnt");
         who->setScale(.5f);
-        who->setColor(system ? ccColor3B{120, 255, 160} : ccColor3B{255, 214, 110});
+        who->setColor(system ? ccColor3B{120, 255, 160} : ping ? ccColor3B{255, 140, 90} : ccColor3B{255, 214, 110});
         who->setAnchorPoint({0, .5f});
         auto text = CCLabelBMFont::create(body.c_str(), "chatFont.fnt");
         text->setScale(.5f);
         text->setAnchorPoint({0, .5f});
-        who->limitLabelWidth(90.f, .5f, .3f);
+        who->limitLabelWidth(120.f, .5f, .3f);
         text->limitLabelWidth(250.f, .5f, .3f);
         float whoWidth = who->getScaledContentSize().width;
         float width = whoWidth + 4.f + text->getScaledContentSize().width + 14.f;
         auto bg = extension::CCScale9Sprite::create("square02_small.png");
         bg->setContentSize({width, 18.f});
-        bg->setColor({0, 0, 0});
-        bg->setOpacity(130);
+        bg->setColor(ping ? ccColor3B{90, 30, 10} : ccColor3B{0, 0, 0});
+        bg->setOpacity(ping ? 200 : 130);
         node->setContentSize({width, 18.f});
         node->setAnchorPoint({.5f, .5f});
         bg->setPosition({width / 2.f, 9.f});
@@ -827,7 +1268,7 @@ private:
         m_toastLayer->addChild(node);
         m_toasts.push_back(node);
         WeakRef<LiveSession> weak = this;
-        node->runAction(CCSequence::create(CCFadeIn::create(.2f), CCDelayTime::create(4.5f), CCFadeOut::create(.5f),
+        node->runAction(CCSequence::create(CCFadeIn::create(.2f), CCDelayTime::create(ping ? 6.f : 4.5f), CCFadeOut::create(.5f),
             CallFuncExt::create([weak, node] {
                 auto self = weak.lock();
                 if (self) std::erase(self->m_toasts, node);
@@ -858,12 +1299,110 @@ private:
             count->setString(m_unread > 9 ? "9+" : std::to_string(m_unread).c_str());
     }
 
+    // ------------------------------------------------------------- notes
+    void showNotes(matjson::Value const& list) {
+        auto& notes = s_notes[m_room];
+        notes.clear();
+        if (auto items = list.asArray()) {
+            for (auto const& n : items.unwrap()) {
+                NoteInfo note;
+                note.id = jsonutil::stringOr(n, "id");
+                note.body = jsonutil::stringOr(n, "body");
+                note.name = jsonutil::stringOr(n, "name", "Jogador");
+                note.userID = jsonutil::stringOr(n, "user_id");
+                note.x = static_cast<float>(n["x"].asDouble().unwrapOr(0.0));
+                note.y = static_cast<float>(n["y"].asDouble().unwrapOr(0.0));
+                note.color = static_cast<int>(jsonutil::integerOr(n, "color"));
+                note.mine = jsonutil::boolOr(n, "mine", false);
+                if (!note.id.empty()) notes.push_back(std::move(note));
+            }
+        }
+        if (!m_noteLayer) return;
+        m_noteLayer->removeAllChildren();
+        m_noteViews.clear();
+        for (auto const& note : notes) {
+            auto node = CCNode::create();
+            node->setID("geobr-collab-note");
+            auto color = collabColor(note.color);
+            auto text = CCLabelBMFont::create(note.body.c_str(), "chatFont.fnt", 240.f, kCCTextAlignmentLeft);
+            text->setScale(.5f);
+            text->setAnchorPoint({0, 0});
+            auto who = CCLabelBMFont::create(note.name.c_str(), "goldFont.fnt");
+            who->setScale(.4f);
+            who->setAnchorPoint({0, 0});
+            who->limitLabelWidth(110.f, .4f, .2f);
+            auto size = text->getScaledContentSize();
+            float width = std::max(size.width, who->getScaledContentSize().width) + 10.f;
+            float height = size.height + 16.f;
+            auto bg = extension::CCScale9Sprite::create("square02_small.png");
+            bg->setContentSize({width, height});
+            bg->setColor({static_cast<GLubyte>(color.r / 3), static_cast<GLubyte>(color.g / 3), static_cast<GLubyte>(color.b / 3)});
+            bg->setOpacity(215);
+            bg->setAnchorPoint({0, 0});
+            bg->setPosition({4.f, 4.f});
+            node->addChild(bg);
+            auto bar = CCLayerColor::create({color.r, color.g, color.b, 255}, 3.f, height - 4.f);
+            bar->setPosition({6.f, 6.f});
+            node->addChild(bar);
+            who->setPosition({11.f, 4.f + height - 13.f});
+            who->setColor(color);
+            node->addChild(who);
+            text->setPosition({11.f, 7.f});
+            node->addChild(text);
+            auto pin = CCDrawNode::create();
+            pin->drawDot({0, 0}, 3.5f, ccc4f(color.r / 255.f, color.g / 255.f, color.b / 255.f, 1.f));
+            node->addChild(pin);
+            m_noteLayer->addChild(node);
+            m_noteViews.push_back({node, {note.x, note.y}});
+        }
+        update(0.f);
+    }
+
+    // --------------------------------------------------------- presence
+    CCNode* makeGhost(std::string const& name, matjson::Value const& play, int mode) {
+        auto icon = static_cast<int>(jsonutil::integerOr(play, "i", 1));
+        auto profile = matjson::makeObject({{"icon_id", icon}, {"color1", jsonutil::integerOr(play, "c1", 0x42e0ff)},
+            {"color2", jsonutil::integerOr(play, "c2", 0xa155ff)}});
+        if (mode > 0) profile["icons"] = matjson::makeObject({{PlayKeys[mode], icon}});
+        auto node = CCNode::create();
+        node->setID("geobr-collab-playtest");
+        if (auto sprite = visual::playerIcon(profile, PlayTypes[mode], 30.f)) node->addChild(sprite);
+        auto label = CCLabelBMFont::create(name.c_str(), "goldFont.fnt");
+        label->setScale(.45f);
+        label->setPosition({0, 24});
+        label->limitLabelWidth(120.f, .45f, .2f);
+        node->addChild(label);
+        return node;
+    }
+
     void showPresence(matjson::Value const& list) {
         if (!m_cursorLayer) return;
-        std::unordered_set<std::string> here;
+        std::unordered_set<std::string> here, testing;
+        bool showTests = Mod::get()->getSettingValue<bool>("collab-ver-testes");
+        size_t playingCount = 0;
         if (auto people = list.asArray()) {
             for (auto const& p : people.unwrap()) {
                 auto name = jsonutil::stringOr(p, "name", "Jogador");
+                auto const& play = p["play"];
+                if (play.isObject()) {
+                    ++playingCount;
+                    if (showTests && m_ghostLayer) {
+                        auto id = jsonutil::stringOr(p, "user_id", name);
+                        testing.insert(id);
+                        int mode = std::clamp(static_cast<int>(jsonutil::integerOr(play, "m")), 0, 8);
+                        auto& ghost = m_ghosts[id];
+                        CCPoint target(static_cast<float>(play["x"].asDouble().unwrapOr(0.0)), static_cast<float>(play["y"].asDouble().unwrapOr(0.0)));
+                        if (!ghost.node || ghost.mode != mode) {
+                            if (ghost.node) ghost.node->removeFromParent();
+                            ghost.node = makeGhost(name, play, mode);
+                            ghost.mode = mode;
+                            m_ghostLayer->addChild(ghost.node);
+                            if (ghost.target.equals(CCPointZero)) ghost.shown = target;
+                        }
+                        ghost.target = target;
+                    }
+                    continue;  // in playtest: no editing cursor
+                }
                 here.insert(name);
                 auto& cursor = m_cursors[name];
                 if (!cursor.node) {
@@ -877,6 +1416,13 @@ private:
                     label->setScale(.55f);
                     label->setPosition({0, 18});
                     cursor.node->addChild(label);
+                    if (auto title = jsonutil::stringOr(p, "title"); !title.empty()) {
+                        auto tag = CCLabelBMFont::create(title.c_str(), "chatFont.fnt");
+                        tag->setScale(.45f);
+                        tag->setColor(collabColor(static_cast<int>(jsonutil::integerOr(p, "title_color"))));
+                        tag->setPosition({0, 29});
+                        cursor.node->addChild(tag);
+                    }
                     cursor.node->setID("geobr-collab-cursor");
                     m_cursorLayer->addChild(cursor.node);
                 }
@@ -888,23 +1434,54 @@ private:
             if (it->second.node) it->second.node->removeFromParent();
             it = m_cursors.erase(it);
         }
+        for (auto it = m_ghosts.begin(); it != m_ghosts.end();) {
+            if (testing.contains(it->first)) { ++it; continue; }
+            if (it->second.node) it->second.node->removeFromParent();
+            it = m_ghosts.erase(it);
+        }
         update(0.f);
-        status((here.empty() ? std::string("Collab ao vivo (so voce agora)") : fmt::format("Collab ao vivo: {} pessoa(s) editando", here.size() + 1))
-            + (m_viewOnly ? "  |  modo so ver" : ""));
+        auto others = here.size() + playingCount;
+        std::string text = others == 0 ? std::string("Collab ao vivo (so voce agora)") : fmt::format("Collab ao vivo: {} pessoa(s) na sala", others + 1);
+        if (playingCount) text += fmt::format("  |  {} testando", playingCount);
+        status(text + (m_viewOnly ? "  |  modo so ver" : ""));
     }
 
-    // Keeps each member's tag over the point of the level they look at.
-    void update(float) override {
+    // Keeps each member's tag over the point of the level they look at, the
+    // playtest icons over their player and the notes on their spot.
+    void update(float dt) override {
         auto ed = editor();
         if (!ed || !ed->m_objectLayer || !m_cursorLayer) return;
-        m_cursorLayer->setVisible(!playing());
-        if (m_toastLayer) m_toastLayer->setVisible(!playing());
+        bool play = playing();
+        m_cursorLayer->setVisible(!play);
+        if (m_toastLayer) m_toastLayer->setVisible(!play);
+        if (m_noteLayer) m_noteLayer->setVisible(!play && m_showNotes);
+        auto layer = ed->m_objectLayer;
         for (auto& [name, cursor] : m_cursors) {
             if (!cursor.node) continue;
-            cursor.node->setPosition(m_cursorLayer->convertToNodeSpace(ed->m_objectLayer->convertToWorldSpace(cursor.pos)));
+            cursor.node->setPosition(m_cursorLayer->convertToNodeSpace(layer->convertToWorldSpace(cursor.pos)));
+        }
+        float zoom = layer->getScale();
+        if (m_ghostLayer) {
+            float k = dt <= 0.f ? 0.f : std::min(1.f, dt * 5.f);
+            for (auto& [id, ghost] : m_ghosts) {
+                if (!ghost.node) continue;
+                ghost.shown = ghost.shown + (ghost.target - ghost.shown) * k;
+                ghost.node->setPosition(m_ghostLayer->convertToNodeSpace(layer->convertToWorldSpace(ghost.shown)));
+                ghost.node->setScale(zoom);
+            }
+        }
+        if (m_noteLayer && m_noteLayer->isVisible()) {
+            float scale = std::clamp(zoom, .6f, 1.3f);
+            for (auto& note : m_noteViews) {
+                if (!note.node) continue;
+                note.node->setPosition(m_noteLayer->convertToNodeSpace(layer->convertToWorldSpace(note.pos)));
+                note.node->setScale(scale);
+            }
         }
     }
 };
+
+LiveSession* sessionOf(EditorUI* ui) { return ui ? typeinfo_cast<LiveSession*>(ui->getChildByID("geobr-collab-live")) : nullptr; }
 
 } // namespace
 
@@ -914,7 +1491,72 @@ void startLive(EditorUI* ui, std::string const& room) {
 }
 
 void reloadRoom(EditorUI* ui) {
-    if (auto session = ui ? typeinfo_cast<LiveSession*>(ui->getChildByID("geobr-collab-live")) : nullptr) session->reload("sala recarregada");
+    if (auto session = sessionOf(ui)) session->reload("sala recarregada");
+}
+
+cocos2d::ccColor3B collabColor(int index) {
+    static constexpr cocos2d::ccColor3B colors[] = {{255, 255, 255}, {255, 214, 110}, {255, 150, 60}, {255, 90, 90}, {255, 120, 200}, {180, 120, 255},
+        {90, 160, 255}, {80, 230, 240}, {120, 255, 160}, {190, 255, 90}, {255, 190, 0}, {170, 170, 170}};
+    return colors[std::clamp(index, 0, 11)];
+}
+
+std::vector<NoteInfo> roomNotes(std::string const& room) {
+    auto it = s_notes.find(room);
+    return it != s_notes.end() ? it->second : std::vector<NoteInfo>{};
+}
+
+void setRoomNotes(EditorUI* ui, matjson::Value const& result) {
+    if (auto session = sessionOf(ui)) session->setNotes(result);
+}
+
+cocos2d::CCPoint viewCenter(EditorUI* ui) {
+    auto ed = ui ? ui->m_editorLayer : nullptr;
+    auto win = CCDirector::sharedDirector()->getWinSize();
+    return ed && ed->m_objectLayer ? ed->m_objectLayer->convertToNodeSpace({win.width / 2.f, win.height / 2.f}) : CCPoint{0, 0};
+}
+
+void moveViewTo(EditorUI* ui, cocos2d::CCPoint point) {
+    auto ed = ui ? ui->m_editorLayer : nullptr;
+    auto layer = ed ? ed->m_objectLayer : nullptr;
+    auto parent = layer ? layer->getParent() : nullptr;
+    if (!parent) return;
+    auto win = CCDirector::sharedDirector()->getWinSize();
+    auto now = parent->convertToNodeSpace(layer->convertToWorldSpace(point));
+    auto target = parent->convertToNodeSpace({win.width / 2.f, win.height / 2.f});
+    layer->setPosition(layer->getPosition() + (target - now));
+}
+
+std::vector<StartPosInfo> startPositions(EditorUI* ui) {
+    std::vector<StartPosInfo> out;
+    auto ed = ui ? ui->m_editorLayer : nullptr;
+    for (auto object : objectsOf(ed)) if (object->m_objectID == 31) out.push_back({object, isPrivate(object), object->getPosition()});
+    std::sort(out.begin(), out.end(), [](auto const& a, auto const& b) { return a.pos.x < b.pos.x; });
+    return out;
+}
+
+bool privateStartPosMode(std::string const& room) { return privateMode(room); }
+
+void setPrivateStartPosMode(std::string const& room, bool on) { Mod::get()->setSavedValue<bool>("collab-private-sp-" + room, on); }
+
+void setStartPosPrivate(GameObject* object, bool on) { if (object && object->m_objectID == 31) markPrivate(object, on); }
+
+std::string withoutPrivate(LevelEditorLayer* editor, std::string const& level) {
+    std::unordered_multiset<std::string> drop;
+    for (auto object : objectsOf(editor)) if (isPrivate(object)) drop.insert(saveOf(object, editor));
+    if (drop.empty()) return level;
+    std::string out;
+    size_t start = 0, index = 0;
+    while (true) {
+        auto end = level.find(';', start);
+        auto part = level.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        auto it = index > 0 ? drop.find(part) : drop.end();
+        if (it != drop.end()) drop.erase(it);
+        else { out += part; if (end != std::string::npos) out += ';'; }
+        if (end == std::string::npos) break;
+        start = end + 1;
+        ++index;
+    }
+    return out;
 }
 
 int roomRank(std::string const& room) {

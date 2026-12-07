@@ -38,6 +38,7 @@ private:
     void onYellow(cocos2d::CCObject*);
     void onDupes(cocos2d::CCObject*);
     void onUndoRoom(cocos2d::CCObject*);
+    void onUndoMine(cocos2d::CCObject*);
     void onReloadAll(cocos2d::CCObject*);
     void onReloadMe(cocos2d::CCObject*);
     void onLock(cocos2d::CCObject*);
@@ -73,6 +74,7 @@ private:
     void onMute(cocos2d::CCObject*);
     void onViewer(cocos2d::CCObject*);
     void onAdmin(cocos2d::CCObject*);
+    void onTitle(cocos2d::CCObject*);
     void onProfile(cocos2d::CCObject*);
 };
 

@@ -1,4 +1,5 @@
 #include "SocialPopups.hpp"
+#include "CollabChat.hpp"
 #include "CollabRoomPopup.hpp"
 #include "DirectMessagesPopup.hpp"
 #include "GeoBRVisuals.hpp"
@@ -220,9 +221,18 @@ bool MembersPopup::init(ChatKind kind, std::string id, std::string title) {
 
 void MembersPopup::fetch() {
     bool group = m_kind == ChatKind::Group;
-    m_fetch.rpc(group ? "geobr_group_members" : "geobr_collab_members", matjson::makeObject({{group ? "p_group" : "p_room", m_id}}), [this](auto r) {
+    m_fetch.rpc(group ? "geobr_group_members" : "geobr_collab_members2", matjson::makeObject({{group ? "p_group" : "p_room", m_id}}), [this, group](auto r) {
         if (!r.success) { setStatus(m_status, r.error, 390); return; }
         m_rows = r.value;
+        // 1.17.1: the room's rank (3 owner, 2 admin, 1 editor, 0 viewer) as the role fields the actions use.
+        if (!group && m_rows.isArray()) {
+            for (auto& m : m_rows) {
+                auto rank = jsonutil::integerOr(m, "rank", 1);
+                m["role"] = rank >= 3 ? "owner" : rank == 0 ? "viewer" : "editor";
+                m["can_save"] = rank >= 2;
+                if (jsonutil::boolOr(m, "me", false)) m["user_id"] = CloudService::userID();
+            }
+        }
         m_owner = false;
         m_rank = 1;
         for (auto const& m : arrayOrEmpty(m_rows).asArray().unwrap()) {
@@ -251,8 +261,13 @@ void MembersPopup::render() {
         auto const& m = rows[index];
         auto role = jsonutil::stringOr(m, "role");
         bool admin = jsonutil::boolOr(m, "can_save", false);
-        auto subtitle = role == "owner" ? std::string("Host") : role == "viewer" ? std::string("So ver") : group ? std::string("Membro") : admin ? std::string("ADM (salva)") : std::string("Editor");
-        if (!group && jsonutil::boolOr(m, "muted", false)) subtitle += " (silenciado)";
+        auto subtitle = role == "owner" ? std::string(group ? "Host" : "Dono") : role == "viewer" ? std::string("Visitante (so ve)") : group ? std::string("Membro") : admin ? std::string("Admin") : std::string("Editor");
+        if (!group) {
+            if (auto title = jsonutil::stringOr(m, "title"); !title.empty()) subtitle += "  |  " + title;
+            if (jsonutil::boolOr(m, "playing", false)) subtitle += "  |  testando";
+            else if (jsonutil::boolOr(m, "online", false)) subtitle += "  |  online";
+            if (jsonutil::boolOr(m, "muted", false)) subtitle += " (silenciado)";
+        }
         // Collab: the host and the ADMs moderate whoever ranks below them.
         int theirs = role == "owner" ? 3 : admin ? 2 : 1;
         bool moderate = !group && m_rank >= 2 && m_rank > theirs && jsonutil::stringOr(m, "user_id") != CloudService::userID();
@@ -265,6 +280,12 @@ void MembersPopup::render() {
             actions->setTag(static_cast<int>(index));
             actions->setPosition({370, 225.f - i * 50});
             menu->addChild(actions);
+        }
+        else if (!group && m_rank >= 2 && jsonutil::stringOr(m, "user_id") == CloudService::userID()) {
+            auto title = ui::makeTextButton("Meu cargo", 78, "GJ_button_01.png", this, menu_selector(MembersPopup::onTitle), .24f, 24);
+            title->setTag(static_cast<int>(index));
+            title->setPosition({370, 225.f - i * 50});
+            menu->addChild(title);
         }
         if (group && m_owner && role != "owner") {
             auto remove = ui::makeTextButton("Remover", 78, "GJ_button_06.png", this, menu_selector(MembersPopup::onRemove), .24f, 24);
@@ -314,6 +335,14 @@ void MembersPopup::onActions(CCObject* s) {
     if (index >= rows.size()) return;
     WeakRef<MembersPopup> weak = this;
     if (auto p = CollabMemberPopup::create(m_id, rows[index], m_rank, [weak] { if (auto self = weak.lock()) self->fetch(); })) p->show();
+}
+
+void MembersPopup::onTitle(CCObject* s) {
+    auto rows = arrayOrEmpty(m_rows).asArray().unwrap();
+    auto index = static_cast<size_t>(s->getTag());
+    if (index >= rows.size()) return;
+    WeakRef<MembersPopup> weak = this;
+    if (auto p = CollabTitlePopup::create(m_id, rows[index], [weak] { if (auto self = weak.lock()) self->fetch(); })) p->show();
 }
 
 void MembersPopup::onPlayer(CCObject* s) {

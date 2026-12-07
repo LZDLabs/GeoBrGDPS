@@ -50,6 +50,7 @@ private:
     void onPlayer(cocos2d::CCObject*);
     void onRemove(cocos2d::CCObject*);
     void onToggleAdmin(cocos2d::CCObject*);
+    void onTitle(cocos2d::CCObject*);
     void onAdd(cocos2d::CCObject*);
 };
 

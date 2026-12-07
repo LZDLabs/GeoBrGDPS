@@ -76,6 +76,7 @@ add_library(${PROJECT_NAME} SHARED
     src/collab/CollabLive.cpp
     src/ui/CollabPopup.cpp
     src/ui/CollabRoomPopup.cpp
+    src/ui/CollabChat.cpp
     src/ui/SocialPopups.cpp
     src/gdps/GdpsService.cpp
     src/gdps/GdpsHooks.cpp

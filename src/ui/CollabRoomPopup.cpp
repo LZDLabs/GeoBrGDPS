@@ -1,4 +1,5 @@
 #include "CollabRoomPopup.hpp"
+#include "CollabChat.hpp"
 #include "GeoBRVisuals.hpp"
 #include "SocialPopups.hpp"
 #include "UIHelpers.hpp"
@@ -18,7 +19,7 @@ using namespace geode::prelude;
 namespace geobr {
 namespace {
 
-constexpr float W = 440.f, H = 290.f;
+constexpr float W = 440.f, H = 318.f;
 
 void label(CCNode* parent, std::string const& text, CCPoint pos, float scale, float width, ccColor3B color = {255, 255, 255},
     char const* font = "bigFont.fnt", float anchorX = .5f) {
@@ -152,6 +153,14 @@ void CollabRoomPopup::renderMain(CCMenu* menu) {
     for (int k = 0; k < 3; ++k)
         button(menu, names[k], {150.f + k * 105.f, y}, 98, "GJ_button_05.png", this, menu_selector(CollabRoomPopup::onUndoRoom), minutes[k], mod);
 
+    // 1.17.1: anyone who edits undoes their own edits (what others changed after stays).
+    y -= 34;
+    label(m_content, "Minhas", {24, y}, .34f, 120, ui::palette::TextGold, "bigFont.fnt", 0.f);
+    char const* mineNames[] = {"Minhas 5 min", "Minhas 15 min", "Minha 1 hora"};
+    for (int k = 0; k < 3; ++k)
+        button(menu, mineNames[k], {150.f + k * 105.f, y}, 98, "GJ_button_01.png", this, menu_selector(CollabRoomPopup::onUndoMine), minutes[k],
+            r >= 1 && jsonutil::stringOr(i, "role") != "viewer");
+
     y -= 34;
     label(m_content, "Sala", {24, y}, .34f, 120, ui::palette::TextGold, "bigFont.fnt", 0.f);
     button(menu, "Recarregar todos", {150, y}, 98, "GJ_button_02.png", this, menu_selector(CollabRoomPopup::onReloadAll), 0, mod);
@@ -283,6 +292,16 @@ void CollabRoomPopup::onUndoRoom(CCObject* sender) {
     });
 }
 
+void CollabRoomPopup::onUndoMine(CCObject* sender) {
+    int minutes = sender->getTag();
+    WeakRef<CollabRoomPopup> weak = this;
+    confirm("Desfazer minhas edicoes", fmt::format("Desfazer o que <cy>voce</c> fez {}? O que outra pessoa mexeu depois fica como esta.",
+        minutes >= 60 ? std::string("na ultima hora") : fmt::format("nos ultimos {} minutos", minutes)), "Desfazer", [weak, minutes] {
+        if (auto self = weak.lock())
+            self->run("geobr_collab_revert_mine", matjson::makeObject({{"p_room", self->m_room}, {"p_minutes", minutes}}), "Suas edicoes desfeitas");
+    });
+}
+
 void CollabRoomPopup::onReloadAll(CCObject*) {
     run("geobr_collab_resync", matjson::makeObject({{"p_room", m_room}}), "Todos vao recarregar a sala");
 }
@@ -373,7 +392,7 @@ CollabMemberPopup* CollabMemberPopup::create(std::string room, matjson::Value me
 }
 
 bool CollabMemberPopup::init(std::string room, matjson::Value member, int myRank, Done done) {
-    constexpr float w = 380.f, h = 260.f;
+    constexpr float w = 380.f, h = 292.f;
     if (!Popup::init(w, h)) return false;
     visual::fitPopup(m_mainLayer, {w, h});
     visual::stylePopup(m_mainLayer, m_bgSprite, {w, h}, {36, 52, 96});
@@ -405,6 +424,9 @@ bool CollabMemberPopup::init(std::string room, matjson::Value member, int myRank
     if (m_myRank >= 3 && !viewer)
         button(menu, admin ? "Tirar ADM" : "Dar ADM", {w / 2 - 70, h - 198}, 120, admin ? "GJ_button_06.png" : "GJ_button_01.png", this, menu_selector(CollabMemberPopup::onAdmin));
     button(menu, "Ver perfil", {m_myRank >= 3 && !viewer ? w / 2 + 70 : w / 2, h - 198}, 120, "GJ_button_04.png", this, menu_selector(CollabMemberPopup::onProfile));
+    // 1.17.1: the member's cargo (shown in the chat, member list and cursor).
+    button(menu, jsonutil::stringOr(m_member, "title").empty() ? "Dar cargo" : "Cargo: " + jsonutil::stringOr(m_member, "title"), {w / 2, h - 232}, 200,
+        "GJ_button_05.png", this, menu_selector(CollabMemberPopup::onTitle));
 
     m_status = ui::makeLabel(fmt::format("{}{}", viewer ? "So ver" : admin ? "ADM" : "Editor", muted ? "  |  silenciado no chat" : ""), "chatFont.fnt", .38f, {174, 209, 237});
     m_status->setPosition({w / 2, 16});
@@ -476,6 +498,16 @@ void CollabMemberPopup::onViewer(CCObject*) {
 void CollabMemberPopup::onAdmin(CCObject*) {
     bool admin = jsonutil::boolOr(m_member, "can_save", false);
     run("geobr_collab_set_saver", matjson::makeObject({{"p_room", m_room}, {"p_user", m_user}, {"p_on", !admin}}), admin ? "ADM removido" : "Agora e ADM", true);
+}
+
+void CollabMemberPopup::onTitle(CCObject*) {
+    WeakRef<CollabMemberPopup> weak = this;
+    if (auto p = CollabTitlePopup::create(m_room, m_member, [weak] {
+        auto self = weak.lock();
+        if (!self) return;
+        if (self->m_done) self->m_done();
+        self->onClose(nullptr);
+    })) p->show();
 }
 
 void CollabMemberPopup::onProfile(CCObject*) {

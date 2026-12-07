@@ -5,6 +5,7 @@
 #include "CollabMerge.hpp"
 #include "CollabService.hpp"
 #include "../ui/CollabPopup.hpp"
+#include "../ui/CollabChat.hpp"
 #include "../ui/CollabRoomPopup.hpp"
 #include "../ui/SocialPopups.hpp"
 
@@ -133,6 +134,17 @@ class $modify(GeoBRCollabEditorUI, EditorUI) {
         auto roomButton = CCMenuItemSpriteExtra::create(roomSprite, this, menu_selector(GeoBRCollabEditorUI::onCollabRoom));
         roomButton->setID("geobr-collab-room");
         menu->addChild(roomButton);
+        // 1.17.1: notes left on the level and the start position workspace.
+        auto notesSprite = ButtonSprite::create("Notas", 50, true, "bigFont.fnt", "GJ_button_04.png", 24, .5f);
+        notesSprite->setScale(.75f);
+        auto notes = CCMenuItemSpriteExtra::create(notesSprite, this, menu_selector(GeoBRCollabEditorUI::onCollabNotes));
+        notes->setID("geobr-collab-notes");
+        menu->addChild(notes);
+        auto spSprite = ButtonSprite::create("Start Pos", 70, true, "bigFont.fnt", "GJ_button_04.png", 24, .5f);
+        spSprite->setScale(.75f);
+        auto sp = CCMenuItemSpriteExtra::create(spSprite, this, menu_selector(GeoBRCollabEditorUI::onCollabStartPos));
+        sp->setID("geobr-collab-startpos");
+        menu->addChild(sp);
         menu->setLayout(RowLayout::create()->setGap(6.f));
         addChild(menu, 100);
         // Live editing: changes and everyone's position, about once per second.
@@ -147,6 +159,18 @@ class $modify(GeoBRCollabEditorUI, EditorUI) {
         if (auto popup = geobr::CollabRoomPopup::create(room, this)) popup->show();
     }
 
+    void onCollabNotes(CCObject*) {
+        auto room = roomOfEditor(m_editorLayer);
+        if (room.empty()) return;
+        if (auto popup = geobr::CollabNotesPopup::create(room, this)) popup->show();
+    }
+
+    void onCollabStartPos(CCObject*) {
+        auto room = roomOfEditor(m_editorLayer);
+        if (room.empty()) return;
+        if (auto popup = geobr::CollabStartPosPopup::create(room, this)) popup->show();
+    }
+
     void onCollabMembers(CCObject*) {
         auto room = roomOfEditor(m_editorLayer);
         if (room.empty()) return;
@@ -156,8 +180,7 @@ class $modify(GeoBRCollabEditorUI, EditorUI) {
     void onCollabChat(CCObject*) {
         auto room = roomOfEditor(m_editorLayer);
         if (room.empty()) return;
-        std::string title = m_editorLayer->m_level ? std::string(m_editorLayer->m_level->m_levelName) : std::string("Collab");
-        if (auto popup = geobr::ChatPopup::create(geobr::ChatKind::Collab, room, title)) popup->show();
+        if (auto popup = geobr::CollabChatPopup::create(room)) popup->show();
     }
 };
 
@@ -229,7 +252,7 @@ class $modify(GeoBRCollabPause, EditorPauseLayer) {
     std::pair<std::string, std::string> roomState() {
         auto room = roomOfEditor(m_editorLayer);
         if (room.empty()) return {};
-        return {room, std::string(m_editorLayer->getLevelString())};
+        return {room, geobr::collab::withoutPrivate(m_editorLayer, std::string(m_editorLayer->getLevelString()))};
     }
 #ifdef GEODE_IS_WINDOWS
     // GD 2.2091 on Windows has saveLevel inlined into the three save buttons.

@@ -1,4 +1,5 @@
 #include "CollabPopup.hpp"
+#include "CollabChat.hpp"
 #include "GdpsPopups.hpp"
 #include "GeoBRVisuals.hpp"
 #include "SocialPopups.hpp"
@@ -327,7 +328,7 @@ void CollabPopup::onOpen(CCObject*) {
 
 void CollabPopup::onChat(CCObject*) {
     if (m_selected.isNull()) return;
-    if (auto p = ChatPopup::create(ChatKind::Collab, jsonutil::stringOr(m_selected, "id"), jsonutil::stringOr(m_selected, "title", "Chat do collab"))) p->show();
+    if (auto p = CollabChatPopup::create(jsonutil::stringOr(m_selected, "id"))) p->show();
 }
 
 // The host / ADMs call someone by GDPS username: they get a notification with the code.
