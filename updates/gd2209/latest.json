@@ -1,19 +1,19 @@
 {
   "format": 1,
-  "notes": "1.17.1 Collab V2 para GD 2.2091 (Geode 6.0.0): chat com @ e emotes, imagens, cargos, admins, anotacoes, start pos privados, ver quem esta testando. Corrigido objetos duplicando e desfazer.",
+  "notes": "1.17.2 Collab V2 para GD 2.2091 (Geode 6): corrige o crash no editor collab ao receber edicoes de outros jogadores. Chat com @ e emotes, imagens, cargos, admins, anotacoes, start pos privados, ver quem esta testando.",
   "packages": [
     {
       "id": "geobr.geobrmod",
       "name": "GeoBR",
-      "version": "1.17.1",
+      "version": "1.17.2",
       "files": {
         "android64": {
           "url": "https://raw.githubusercontent.com/LZDLabs/GeoBrGDPS/main/updates/gd2209/geobr.geobrmod.geode",
-          "sha256": "194d6295cd5f0d02a9cedfa6ef6576dae62e2782aa670cb0de2416d26c24b4e5"
+          "sha256": "397de49a5aba7c914cfc9a5a92c5bae1d40f38f2066198015d0f898816f57f09"
         },
         "win": {
           "url": "https://raw.githubusercontent.com/LZDLabs/GeoBrGDPS/main/updates/gd2209/geobr.geobrmod.geode",
-          "sha256": "194d6295cd5f0d02a9cedfa6ef6576dae62e2782aa670cb0de2416d26c24b4e5"
+          "sha256": "397de49a5aba7c914cfc9a5a92c5bae1d40f38f2066198015d0f898816f57f09"
         }
       }
     },
